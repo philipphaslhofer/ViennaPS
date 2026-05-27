@@ -11,6 +11,7 @@ namespace impl {
 template <typename NumericType>
 class SingleParticleALDSurfaceModel : public SurfaceModel<NumericType> {
   using SurfaceModel<NumericType>::coverages;
+  using SurfaceModel<NumericType>::surfaceData;
 
   NumericType dt_;
   const NumericType gpc_;
@@ -27,6 +28,8 @@ public:
       : dt_(dt), gpc_(gpc), s0_(s0), ev_(ev), flux_(flux), sticking_(sticking) {
   }
 
+  void setTimeStep(NumericType dt) override { dt_ = dt; }
+
   void initializeCoverages(unsigned numPoints) override {
     if (coverages == nullptr) {
       coverages = viennals::PointData<NumericType>::New();
@@ -37,7 +40,16 @@ public:
     coverages->insertNextScalarData(cov, "Coverage");
   }
 
-  void setTimeStep(NumericType dt) override { dt_ = dt; }
+  void initializeSurfaceData(unsigned numPoints) override {
+    if (surfaceData == nullptr) {
+      surfaceData = viennals::PointData<NumericType>::New();
+    } else {
+      surfaceData->clear();
+    }
+    std::vector<NumericType> zeros(numPoints, 0.);
+    surfaceData->insertNextScalarData(zeros, "Adsorption");
+    surfaceData->insertNextScalarData(zeros, "Evaporation");
+  }
 
   SmartPointer<std::vector<NumericType>>
   calculateVelocities(SmartPointer<viennals::PointData<NumericType>> rates,
@@ -47,11 +59,11 @@ public:
     const auto numPoints = rates->getScalarData(0)->size();
     std::vector<NumericType> depoRate(numPoints, 0.);
 
-    auto Coverage = coverages->getScalarData("Coverage");
-    assert(Coverage && Coverage->size() == numPoints);
+    auto coverage = coverages->getScalarData("Coverage");
+    assert(coverage && coverage->size() == numPoints);
 
     for (size_t i = 0; i < numPoints; ++i) {
-      depoRate[i] = gpc_ * Coverage->at(i);
+      depoRate[i] = gpc_ * coverage->at(i);
     }
 
     return SmartPointer<std::vector<NumericType>>::New(std::move(depoRate));
@@ -61,21 +73,35 @@ public:
                        const std::vector<NumericType> &materialIds) override {
     // update coverages based on fluxes
     const auto numPoints = materialIds.size();
-    const auto ParticleFlux = rates->getScalarData("ParticleFlux");
-    auto Coverage = coverages->getScalarData("Coverage");
+    const auto particleFlux = rates->getScalarData("ParticleFlux");
+    auto coverage = coverages->getScalarData("Coverage");
 
     assert(rates->getScalarData("ParticleFlux")->size() == numPoints &&
            "ParticleFlux size mismatch");
     assert(coverages->getScalarData("Coverage")->size() == numPoints &&
            "Coverage size mismatch");
 
-    for (size_t i = 0; i < numPoints; ++i) {
-      Coverage->at(i) +=
-          (flux_ * sticking_ * ParticleFlux->at(i) * (1 - Coverage->at(i)) -
-           ev_ * Coverage->at(i)) *
-          dt_ / s0_;
+    auto adsorption = surfaceData->getScalarData("Adsorption");
+    auto evaporation = surfaceData->getScalarData("Evaporation");
 
-      Coverage->at(i) = std::min(Coverage->at(i), NumericType(1.0));
+    for (size_t i = 0; i < numPoints; ++i) {
+      const auto ads =
+          flux_ * sticking_ * particleFlux->at(i) * (1 - coverage->at(i));
+      const auto evap = ev_ * coverage->at(i);
+
+      adsorption->at(i) = ads;
+      evaporation->at(i) = evap;
+
+      coverage->at(i) += (ads - evap) * dt_ / s0_;
+
+      if (coverage->at(i) < NumericType(0.0)) {
+        VIENNACORE_LOG_INFO("PlasmaALD: Coverage underflow at point " +
+                            std::to_string(i) + " (value: " +
+                            std::to_string(coverage->at(i)) +
+                            "), clamping to 0.");
+        coverage->at(i) = NumericType(0.0);
+      }
+      coverage->at(i) = std::min(coverage->at(i), NumericType(1.0));
     }
   }
 };
@@ -84,13 +110,13 @@ template <typename NumericType, int D>
 class SingleParticleALDParticle
     : public viennaray::Particle<SingleParticleALDParticle<NumericType, D>,
                                  NumericType> {
-  const NumericType beta;
-  const NumericType lambda;
+  const NumericType beta_;
+  const NumericType lambda_;
 
 public:
   SingleParticleALDParticle(const NumericType sticking,
                             const NumericType gasMFP)
-      : beta(sticking), lambda(gasMFP) {}
+      : beta_(sticking), lambda_(gasMFP) {}
 
   void surfaceCollision(NumericType rayWeight, const Vec3D<NumericType> &rayDir,
                         const Vec3D<NumericType> &geomNormal,
@@ -112,17 +138,17 @@ public:
     // H2O surface coverage
     const auto &phi = globalData->getVectorData(0)[primID];
     // Obtain the sticking probability
-    NumericType S_eff = beta * std::max(NumericType(1.) - phi, NumericType(0.));
+    NumericType sEff = beta_ * std::max(NumericType(1.) - phi, NumericType(0.));
 
     auto direction =
         viennaray::ReflectionDiffuse<NumericType, D>(geomNormal, Rng);
-    return std::pair<NumericType, Vec3D<NumericType>>{S_eff, direction};
+    return std::pair<NumericType, Vec3D<NumericType>>{sEff, direction};
   }
   NumericType getSourceDistributionPower() const override final { return 1.; }
   std::vector<std::string> getLocalDataLabels() const override final {
     return {"ParticleFlux"};
   }
-  NumericType getMeanFreePath() const override final { return lambda; }
+  NumericType getMeanFreePath() const override final { return lambda_; }
 };
 } // namespace impl
 
@@ -133,9 +159,7 @@ class SingleParticleALD : public ProcessModelGPU<NumericType, D> {
 public:
   SingleParticleALD(
       NumericType stickingProbability, // particle sticking probability
-      int numCycles, // number of cycles to simulate in one advection step
-      NumericType growthPerCycle, // growth per cycle
-      int totalCycles,            // total number of cycles
+      NumericType gpc,                 // pre-computed growth per cycle
       NumericType
           coverageTimeStep, // time step for solving the coverage equation
       NumericType evFlux,   // evaporation flux
@@ -163,8 +187,6 @@ public:
          "__direct_callable__singleALDNeutralReflection"}};
     this->setParticleCallableMap(pMap, cMap);
 
-    NumericType gpc = totalCycles / numCycles * growthPerCycle;
-
     // surface model
     auto surfModel =
         SmartPointer<::viennaps::impl::SingleParticleALDSurfaceModel<
@@ -183,12 +205,7 @@ public:
 
     this->processMetaData["stickingProbability"] =
         std::vector<double>{stickingProbability};
-    this->processMetaData["numCycles"] =
-        std::vector<double>{static_cast<double>(numCycles)};
-    this->processMetaData["growthPerCycle"] =
-        std::vector<double>{growthPerCycle};
-    this->processMetaData["totalCycles"] =
-        std::vector<double>{static_cast<double>(totalCycles)};
+    this->processMetaData["gpc"] = std::vector<double>{gpc};
     this->processMetaData["coverageTimeStep"] =
         std::vector<double>{coverageTimeStep};
     this->processMetaData["evaporationFlux"] = std::vector<double>{evFlux};
@@ -205,9 +222,7 @@ class SingleParticleALD : public ProcessModelCPU<NumericType, D> {
 public:
   SingleParticleALD(
       NumericType stickingProbability, // particle sticking probability
-      int numCycles, // number of cycles to simulate in one advection step
-      NumericType growthPerCycle, // growth per cycle
-      int totalCycles,            // total number of cycles
+      NumericType gpc,                 // pre-computed growth per cycle
       NumericType
           coverageTimeStep, // time step for solving the coverage equation
       NumericType evFlux,   // evaporation flux
@@ -218,8 +233,6 @@ public:
     auto particle =
         std::make_unique<impl::SingleParticleALDParticle<NumericType, D>>(
             stickingProbability, gasMFP);
-
-    NumericType gpc = totalCycles / numCycles * growthPerCycle;
 
     // surface model
     auto surfModel =
@@ -238,12 +251,7 @@ public:
 
     this->processMetaData["stickingProbability"] =
         std::vector<double>{stickingProbability};
-    this->processMetaData["numCycles"] =
-        std::vector<double>{static_cast<double>(numCycles)};
-    this->processMetaData["growthPerCycle"] =
-        std::vector<double>{growthPerCycle};
-    this->processMetaData["totalCycles"] =
-        std::vector<double>{static_cast<double>(totalCycles)};
+    this->processMetaData["gpc"] = std::vector<double>{gpc};
     this->processMetaData["coverageTimeStep"] =
         std::vector<double>{coverageTimeStep};
     this->processMetaData["evaporationFlux"] = std::vector<double>{evFlux};
@@ -256,9 +264,7 @@ public:
   SmartPointer<ProcessModelBase<NumericType, D>> getGPUModel() override {
     auto model = SmartPointer<gpu::SingleParticleALD<NumericType, D>>::New(
         this->processMetaData["stickingProbability"][0],
-        static_cast<int>(this->processMetaData["numCycles"][0]),
-        this->processMetaData["growthPerCycle"][0],
-        static_cast<int>(this->processMetaData["totalCycles"][0]),
+        this->processMetaData["gpc"][0],
         this->processMetaData["coverageTimeStep"][0],
         this->processMetaData["evaporationFlux"][0],
         this->processMetaData["incomingFlux"][0],

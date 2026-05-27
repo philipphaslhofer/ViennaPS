@@ -5,6 +5,7 @@
 #include <rayParticle.hpp>
 #include <rayReflection.hpp>
 #include <rayUtil.hpp>
+#include <psConstants.hpp>
 
 namespace viennaps {
 
@@ -59,7 +60,8 @@ public:
                     const unsigned int primId, const int materialId,
                     const viennaray::TracingData<NumericType> *globalData,
                     RNG &Rng) final {
-    auto cosTheta = getCosTheta(rayDir, geomNormal);
+    auto cosTheta = //getCosTheta(rayDir, geomNormal);
+    viennacore::util::saturate(-DotProduct(rayDir, geomNormal));
     NumericType incAngle = std::acos(cosTheta);
 
     if (stickingProbability_ >= 1.0)

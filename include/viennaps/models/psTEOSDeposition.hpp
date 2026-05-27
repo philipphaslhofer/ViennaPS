@@ -182,6 +182,42 @@ private:
 };
 } // namespace impl
 
+#ifdef VIENNACORE_COMPILE_GPU
+namespace gpu {
+template <class NumericType, int D>
+class TEOSDeposition : public ProcessModelGPU<NumericType, D> {
+public:
+  TEOSDeposition(NumericType stickingProbabilityP1, NumericType rateP1,
+                 NumericType orderP1, NumericType stickingProbabilityP2 = 0.,
+                 NumericType rateP2 = 0., NumericType orderP2 = 0.) {
+    // velocity field
+    auto velField = SmartPointer<DefaultVelocityField<NumericType, D>>::New();
+    this->setVelocityField(velField);
+
+    // single particle model
+
+    // particles
+    viennaray::gpu::Particle<NumericType> particle{
+        .name = "SingleTEOSParticle", .sticking = stickingProbabilityP1, .cosineExponent = orderP1};
+
+    // surface model
+    auto surfModel =
+        SmartPointer<impl::SingleTEOSSurfaceModel<NumericType>>::New(rateP1,
+                                                                     orderP1);
+
+    this->setSurfaceModel(surfModel);
+    this->insertNextParticleType(particle);
+    this->setProcessName("SingleTEOSParticleTEOS");
+
+    this->processMetaData["StickingProbability"] = {stickingProbabilityP1};
+    this->processMetaData["Rate"] = {rateP1};
+    this->processMetaData["Order"] = {orderP1};
+    this->hasGPU = true;
+  }
+};
+} // namespace gpu
+#endif
+
 template <class NumericType, int D>
 class TEOSDeposition : public ProcessModelCPU<NumericType, D> {
 public:

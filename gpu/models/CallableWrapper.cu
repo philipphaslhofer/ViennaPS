@@ -7,6 +7,7 @@
 #include "SingleParticle.cuh"
 #include "SingleParticleALD.cuh"
 #include "TEOSPECVD.cuh"
+#include "MultiParticleALP.cuh"
 
 //
 // --- Direct Callables wrapper
@@ -157,4 +158,20 @@ extern "C" __device__ void
 __direct_callable__TEOSPECVDIonReflection(const void *sbtData,
                                           viennaray::gpu::PerRayData *prd) {
   TEOSPECVDIonReflection(sbtData, prd);
+}
+
+//
+// --- MultiParticleALP pipeline
+//
+
+extern "C" __device__ void
+__direct_callable__multiParticleALPCollision(const void *sbtData,
+                                    viennaray::gpu::PerRayData *prd) {
+  multiParticleALPCollision(sbtData, prd);
+}
+
+extern "C" __device__ void
+__direct_callable__multiParticleALPReflection(const void *sbtData,
+                                    viennaray::gpu::PerRayData *prd) {
+  multiParticleALPReflection(sbtData, prd);
 }
