@@ -3,19 +3,21 @@
 # Geometry
 gridDelta = 0.1
 openingDepth = 0.5
-openingWidth = 90
-gapLength = 800
+openingWidth = 50
+gapLength = 500
 gapHeight = 0.5
 gapWidth = 10000
 xPad = 0.5
 topSpace = 0.
 
 # Cycles
-pulseTime = 0.1
-coverageTimeStep=0.01
+pulseTime = 0.001
+purgeTime = 0.0
+timeStep=5e-5
 growthPerCycle = 0.000112
-numCycles=10
-totalCycles=800
+numPulses = 1
+numCycles=1
+totalCycles=10
 
 # Reactor and gas 
 pressure = 0.1 # torr
@@ -25,12 +27,13 @@ mass = 28.02
 
 # Atomistic
 inFlux = 2e6 # 1e19
-stickingProbability = 5e-5
+stickingProbability = 1e-2
+recombinationProbability = 0 # Arts_2010_FilmConf
 evFlux = 0 # 6.5 # 1e19
 s0 = 3.36
 
 # Simulation
-numRaysPerPoint = 1000
+numRaysPerPoint = 1200
 rngSeed = 15123512
 
-outputFile = arts_220_c8.txt
+outputFile = surface

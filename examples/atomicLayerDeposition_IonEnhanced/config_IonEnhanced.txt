@@ -1,0 +1,48 @@
+# all length units in micrometers
+
+# Geometry
+gridDelta = 0.1
+openingDepth = 0.5
+openingWidth = 50
+gapLength = 500
+gapHeight = 0.5
+gapWidth = 10000
+xPad = 0.5
+topSpace = 0.
+
+# Cycles
+pulseTime = 0.001
+purgeTime = 0.0
+timeStep=5e-5
+growthPerCycle = 0.000112
+numPulses = 1
+numCycles=1
+totalCycles=10
+
+# Reactor and gas 
+pressure = 0.1 # torr
+temperature = 220 # °C
+diameter = 2.75 # angstroms
+mass = 28.02
+
+# Radical (same conventions as SingleParticlePlasmaALD)
+inFlux = 2e6
+stickingProbability = 1e-4
+recombinationProbability = 1e-3
+evFlux = 0
+s0 = 3.36
+
+# Ion (new parameters for ion-driven desorption)
+ionFlux = 1e5                # global incoming ion flux
+ionSourcePower = 100         # source cosine exponent (higher = more directional)
+ionMeanEnergy = 20           # eV
+ionSigmaEnergy = 5           # eV
+ionThresholdEnergy = 4       # eV, sputtering threshold
+ionB_sp = 4                  # angular yield factor
+ionYieldCoefficient = 0      # Y_k; set > 0 to activate ion-driven coverage loss
+
+# Simulation
+numRaysPerPoint = 800
+rngSeed = 15123512
+
+outputFile = surface

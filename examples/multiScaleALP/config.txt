@@ -1,0 +1,66 @@
+# all length units in micrometers
+
+# Geometry
+structure = 1       # what to build (plane, trench, hole, stack)
+gridDelta = 0.016   # um
+diameter = 0.5       # um
+baseHeight = 0.     # um
+
+## Trench
+maskHeight = 0.1    # um
+trenchWidth = 0.1   # um
+trenchDepth = 2.0   # um
+
+## Hole
+holeRadius = 0.05   # um
+holeDepth = 2.0     # um
+maskHeight = 0.1    # um
+
+## Stack
+numLayer = 20
+layerHeight = 0.1    # um
+substrateHeight = 1.0# um
+holeRadius = 0.05    # um
+trenchWidth = 0.1    # um
+maskHeight = 0.1     # um
+
+# Cycles / Pulses
+pulseTime = 180     # s
+purgeTime = 0       # s
+timeStep = 0.025    # s
+numPulses = 1       # number of consecutive advections
+numCycles = 1      # number of cycles advected at once
+
+# Reactor and gas 
+neutralPressure = 0.05  # 10-50 mTorr NH3
+etchantPressure = 0.05  # 10-50 mTorr HF
+temperature = 20        # °C
+etchantDiameter = .917       # angstroms HF
+neutralDiameter = 1.66       # angstroms NH3
+etchantMass = 20.01          # g/mol HF
+neutralMass = 17.03          # g/mol NH3
+
+# Surface
+surfaceRateSiO2 = 1e5              # surface rate
+surfaceRateSiNx = 1e3
+directRateSiO2 = 1e5        # volatile etch rate
+directRateSiNx = 1e3
+
+# Atomistic
+etchantSticking = 0.01  # HF
+neutralSticking = 0.03  # NH3
+evFluxSiO2 = 0
+evFluxSiNx = 0
+
+# Interface
+etchantD0 = 3.3e9           # um2/s HF diffusion through and reaaction at modified layer
+neutralD0 = 3.3e9           # um2/s NH3 diffusion through and reaction at modified layer
+critHeight = 3e-3           # height of modified layer to be classified as "fully covered/closed" um
+delta = 1.0e-3              # width of activation function
+activationEnergy = 0.5      # activation energy for diffusion eV
+
+# Simulation
+numRaysPerPoint = 2000
+rngSeed = 15123512
+
+outputFile = surface

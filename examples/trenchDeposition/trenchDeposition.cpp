@@ -26,24 +26,19 @@ int main(int argc, char *argv[]) {
 
   auto geometry = ps::Domain<NumericType, D>::New(
       params.get("gridDelta"), params.get("xExtent"), params.get("yExtent"));
-  ps::MakeTrench<NumericType, D>(geometry, params.get("trenchWidth"),
-                                 params.get("trenchHeight"),
-                                 params.get("taperAngle"))
+  ps::MakeTrench<NumericType, D>(
+      geometry, params.get("trenchWidth"), params.get("trenchHeight"),
+      params.get("taperAngle"), params.get("maskHeight"), 0., false,
+      ps::Material::SiO2)
       .apply();
 
   // copy top layer to capture deposition
   geometry->duplicateTopLevelSet(ps::Material::SiO2);
 
-  auto model = ps::SmartPointer<ps::SingleParticleProcess<NumericType, D>>::New(
-      params.get("rate"), params.get("stickingProbability"),
-      params.get("sourcePower"));
-
-  ps::Process<NumericType, D> process(geometry, model);
-  process.setProcessDuration(params.get("processTime"));
-
   geometry->saveHullMesh("initial");
 
-  process.apply();
-
-  geometry->saveHullMesh("final");
+  auto something = ps::Domain<NumericType, D>::New(
+      params.get("gridDelta"), params.get("xExtent"), params.get("yExtent"));
+  something->duplicateTopLevelSet(ps::Material::SiO2);
+  something->saveHullMesh("something");
 }

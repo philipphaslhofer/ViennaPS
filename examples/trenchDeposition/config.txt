@@ -1,16 +1,17 @@
 # Config file for a trench deposition example process
 # Domain
-gridDelta=0.24
-xExtent=10
-yExtent=10
+gridDelta=0.005
+xExtent=.5
+yExtent=.8
 
 # Geometry
-trenchWidth=4
-trenchHeight=8
+trenchWidth=.1
+trenchHeight=2.0
+maskHeight = .1
 taperAngle=0
 
 # Process
-rate=1.
+rate=-0.05
 stickingProbability=0.1
 sourcePower=1
-processTime=5
+processTime=.1
