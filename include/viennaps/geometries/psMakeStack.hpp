@@ -115,7 +115,7 @@ public:
       current += layerHeight_;
     }
 
-    if ((holeRadius_ > 0. || trenchWidth_ > 0.) && maskHeight_ == 0.) {
+    if (holeRadius_ > 0. || trenchWidth_ > 0.) {
       std::array<NumericType, D> position = {0.};
       position[D - 1] = substrateHeight_;
 

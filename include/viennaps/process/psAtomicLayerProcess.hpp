@@ -8,6 +8,7 @@
 #include "psUnits.hpp"
 #include "psUtil.hpp"
 
+#include <cmath>
 #include <lsAdvect.hpp>
 #include <lsDomain.hpp>
 #include <lsMesh.hpp>
@@ -62,23 +63,23 @@ template <typename NumericType, int D> class AtomicLayerProcess {
 
 public:
   AtomicLayerProcess() = default;
-  explicit AtomicLayerProcess(DomainType domain) : pDomain_(domain) {}
+  explicit AtomicLayerProcess(DomainType domain) : domain_(domain) {}
   // Constructor for a process with a pre-configured process model.
   AtomicLayerProcess(
       DomainType domain,
       SmartPointer<ProcessModelCPU<NumericType, D>> passedProcessModel)
-      : pDomain_(domain), pModel_(passedProcessModel) {}
+      : domain_(domain), model_(passedProcessModel) {}
 
   // Set the process model. This can be either a pre-configured process model or
   // a custom process model. A custom process model must interface the
   // ProcessModel class.
   void setProcessModel(
       SmartPointer<ProcessModelCPU<NumericType, D>> passedProcessModel) {
-    pModel_ = passedProcessModel;
+    model_ = passedProcessModel;
   }
 
   // Set the process domain.
-  void setDomain(DomainType domain) { pDomain_ = domain; }
+  void setDomain(DomainType domain) { domain_ = domain; }
 
   // Set the source direction, where the rays should be traced from.
   void setSourceDirection(viennaray::TraceDirection passedDirection) {
@@ -95,7 +96,7 @@ public:
     coverageTimeStep_ = coverageTimeStep;
   }
 
-  void setNumCycles(unsigned int numCycles) { numCycles_ = numCycles; }
+  void setNumCycles(unsigned int numPulses) { numPulses_ = numPulses; }
 
   // Specify the number of rays to be traced for each particle throughout the
   // process. The total count of rays is the product of this number and the
@@ -123,34 +124,34 @@ public:
 
     checkInput();
 
-    pModel_->initialize(pDomain_, 0.);
-    auto name = pModel_->getProcessName().value_or("default");
-    if (static_cast<int>(pDomain_->getMetaDataLevel()) > 1) {
-      pDomain_->clearMetaData(false); // clear previous metadata (without domain
+    model_->initialize(domain_, 0.);
+    auto name = model_->getProcessName().value_or("default");
+    if (static_cast<int>(domain_->getMetaDataLevel()) > 1) {
+      domain_->clearMetaData(false); // clear previous metadata (without domain
       // metadata)
-      pDomain_->addMetaData(pModel_->getProcessMetaData());
+      domain_->addMetaData(model_->getProcessMetaData());
     }
 
     // ---------- Process Setup ---------
     Timer processTimer;
     processTimer.start();
 
-    auto surfaceModel = pModel_->getSurfaceModel();
-    auto velocityField = pModel_->getVelocityField();
-    const NumericType gridDelta = pDomain_->getGrid().getGridDelta();
+    auto surfaceModel = model_->getSurfaceModel();
+    auto velocityField = model_->getVelocityField();
+    const NumericType gridDelta = domain_->getGrid().getGridDelta();
     auto const logLevel = Logger::getLogLevel();
 
     auto diskMesh = viennals::Mesh<NumericType>::New();
     auto translator = SmartPointer<TranslatorType>::New();
     viennals::ToDiskMesh<NumericType, D> meshConverter(diskMesh);
     meshConverter.setTranslator(translator);
-    if (pDomain_->getMaterialMap()) {
+    if (domain_->getMaterialMap()) {
       meshConverter.setMaterialMap(
-          pDomain_->getMaterialMap()->getMaterialMap());
+          domain_->getMaterialMap()->getMaterialMap());
     }
 
     auto transField = SmartPointer<TranslationField<NumericType, D>>::New(
-        pModel_->getVelocityField(), pDomain_->getMaterialMap());
+        model_->getVelocityField(), domain_->getMaterialMap());
     transField->setTranslator(translator);
 
     viennals::Advect<NumericType, D> advectionKernel;
@@ -163,7 +164,7 @@ public:
     advectionKernel.setCheckDissipation(advectionParams_.checkDissipation);
     advectionKernel.setAdvectionTime(1.);
 
-    for (auto dom : pDomain_->getLevelSets()) {
+    for (auto dom : domain_->getLevelSets()) {
       meshConverter.insertNextLevelSet(dom);
       advectionKernel.insertNextLevelSet(dom);
     }
@@ -180,7 +181,7 @@ public:
     } else {
       for (unsigned i = 0; i < D; ++i)
         rayBoundaryCondition[i] = util::convertBoundaryCondition(
-            pDomain_->getGrid().getBoundaryConditions(i));
+            domain_->getGrid().getBoundaryConditions(i));
     }
     rayTracer.setBoundaryConditions(rayBoundaryCondition);
     rayTracer.setSourceDirection(rayTracingParams_.sourceDirection);
@@ -188,11 +189,11 @@ public:
     rayTracer.setUseRandomSeeds(rayTracingParams_.useRandomSeeds);
     rayTracer.setCalculateFlux(false);
 
-    if (auto source = pModel_->getSource()) {
+    if (auto source = model_->getSource()) {
       rayTracer.setSource(source);
       Logger::getInstance().addInfo("Using custom source.").print();
     }
-    if (auto primaryDirection = pModel_->getPrimaryDirection()) {
+    if (auto primaryDirection = model_->getPrimaryDirection()) {
       Logger::getInstance()
           .addInfo("Using primary direction: " +
                    util::arrayToString(primaryDirection.value()))
@@ -204,11 +205,11 @@ public:
       // debug output
       std::stringstream ss;
       ss << "Atomic Layer Process: " << name << "\n"
-         << "Number of cycles: " << numCycles_ << "\n"
+         << "Number of cycles: " << numPulses_ << "\n"
          << "Pulse time: " << pulseTime_ << "\n"
          << "Purge pulse time: " << purgePulseTime_ << "\n"
          << "Coverage time step: " << coverageTimeStep_ << "\n"
-         << "Number of particles: " << pModel_->getParticleTypes().size()
+         << "Number of particles: " << model_->getParticleTypes().size()
          << "\n"
          << "Grid Delta: " << gridDelta << "\n"
          << "Advection Parameters: " << advectionParams_.toMetaDataString()
@@ -226,11 +227,11 @@ public:
       Logger::getInstance().addInfo("Using process parameters.").print();
 
     size_t counter = 0;
-    int numCycles = 0;
-    while (numCycles++ < numCycles_) {
+    int numPulses = 0;
+    while (numPulses++ < numPulses_) {
       Logger::getInstance()
-          .addInfo("Cycle: " + std::to_string(numCycles) + "/" +
-                   std::to_string(numCycles_))
+          .addInfo("Cycle: " + std::to_string(numPulses) + "/" +
+                   std::to_string(numPulses_))
           .print();
 
       advectionKernel.prepareLS();
@@ -250,11 +251,17 @@ public:
       NumericType time = 0.;
       int pulseCounter = 0;
 
-      while (time < pulseTime_) {
+      while (time < pulseTime_ - 1e-6) {
 #ifdef VIENNATOOLS_PYTHON_BUILD
         if (PyErr_CheckSignals() != 0)
           throw pybind11::error_already_set();
 #endif
+
+        // Clamp last step to land exactly on pulseTime
+        NumericType dt = std::min(coverageTimeStep_, pulseTime_ - time);
+        if (std::fabs(dt - coverageTimeStep_) > 1e-10) {
+          surfaceModel->setTimeStep(dt);
+        }
 
         // move coverages to ray tracer
         auto rayTraceCoverages =
@@ -275,7 +282,7 @@ public:
 
         fluxes->clear();
         std::size_t particleIdx = 0;
-        for (auto &particle : pModel_->getParticleTypes()) {
+        for (auto &particle : model_->getParticleTypes()) {
           rayTracer.setParticleType(particle);
           rayTracer.apply();
 
@@ -299,6 +306,11 @@ public:
         moveRayDataToPointData(surfaceModel->getCoverages(), rayTraceCoverages);
         surfaceModel->updateCoverages(fluxes, materialIds);
 
+        // Restore original timestep if it was clamped
+        if (std::fabs(dt - coverageTimeStep_) > 1e-10) {
+          surfaceModel->setTimeStep(coverageTimeStep_);
+        }
+
         // print intermediate output
         if (logLevel >= 3) {
           for (size_t idx = 0; idx < fluxes->getScalarDataSize(); idx++) {
@@ -316,7 +328,7 @@ public:
                                       std::to_string(pulseCounter++) + ".vtp");
         }
 
-        time += coverageTimeStep_;
+        time += dt;
 
         if (logLevel >= 2) {
           std::stringstream stream;
@@ -328,7 +340,7 @@ public:
 
       if (purgePulseTime_ > 0.) {
         Logger::getInstance().addInfo("Purge pulse ...").print();
-        if (desorptionRates_.size() != pModel_->getParticleTypes().size()) {
+        if (desorptionRates_.size() != model_->getParticleTypes().size()) {
           Logger::getInstance()
               .addError("Desorption rates not set for all particle types.")
               .print();
@@ -350,7 +362,7 @@ public:
         purgeTracer.setGlobalData(rayTraceCoverages);
 
         std::size_t particleIdx = 0;
-        for (auto &particle : pModel_->getParticleTypes()) {
+        for (auto &particle : model_->getParticleTypes()) {
           auto desorb = rayTraceCoverages.getVectorData(particleIdx);
           for (auto &c : desorb)
             c = c * desorptionRates_[particleIdx] * purgePulseTime_;
@@ -380,8 +392,8 @@ public:
       // calculate velocities
       auto velocities =
           surfaceModel->calculateVelocities(fluxes, points, materialIds);
-      pModel_->getVelocityField()->prepare(pDomain_, velocities, 0.);
-      if (pModel_->getVelocityField()->getTranslationFieldOptions() == 2)
+      model_->getVelocityField()->prepare(domain_, velocities, 0.);
+      if (model_->getVelocityField()->getTranslationFieldOptions() == 2)
         transField->buildKdTree(points);
 
       // print intermediate output
@@ -404,7 +416,7 @@ private:
   void printDiskMesh(SmartPointer<viennals::Mesh<NumericType>> mesh,
                      std::string name) const {
     viennals::VTKWriter<NumericType> writer(mesh, std::move(name));
-    writer.setMetaData(pDomain_->getMetaData());
+    writer.setMetaData(domain_->getMetaData());
     writer.apply();
   }
 
@@ -419,7 +431,7 @@ private:
                             label);
     }
 
-    return std::move(rayData);
+    return rayData;
   }
 
   void moveRayDataToPointData(
@@ -433,63 +445,63 @@ private:
   }
 
   void checkInput() const {
-    if (!pDomain_) {
+    if (!domain_) {
       Logger::getInstance()
           .addError("No domain passed to AtomicLayerProcess.")
           .print();
     }
 
-    if (pDomain_->getLevelSets().size() == 0) {
+    if (domain_->getLevelSets().size() == 0) {
       Logger::getInstance()
           .addError("No level sets in domain passed to AtomicLayerProcess.")
           .print();
     }
 
-    if (!pModel_) {
+    if (!model_) {
       Logger::getInstance()
           .addError("No process model passed to AtomicLayerProcess.")
           .print();
     }
 
-    if (!pModel_->getSurfaceModel()) {
+    if (!model_->getSurfaceModel()) {
       Logger::getInstance()
           .addError("No surface model passed to AtomicLayerProcess.")
           .print();
     }
 
-    if (!pModel_->getVelocityField()) {
+    if (!model_->getVelocityField()) {
       Logger::getInstance()
           .addError("No velocity field passed to AtomicLayerProcess.")
           .print();
     }
 
-    if (pModel_->getParticleTypes().empty()) {
+    if (model_->getParticleTypes().empty()) {
       Logger::getInstance()
           .addError("No particle types specified for ray tracing in "
                     "AtomicLayerProcess.")
           .print();
     }
 
-    if (pModel_->getGeometricModel()) {
+    if (model_->getGeometricModel()) {
       Logger::getInstance()
           .addWarning("Geometric model not supported in AtomicLayerProcess.")
           .print();
     }
 
-    if (pModel_->getAdvectionCallback()) {
+    if (model_->getAdvectionCallback()) {
       Logger::getInstance()
           .addWarning("Advection callback not supported in AtomicLayerProcess.")
           .print();
     }
   }
 
-  DomainType pDomain_;
-  SmartPointer<ProcessModelCPU<NumericType, D>> pModel_;
+  DomainType domain_;
+  SmartPointer<ProcessModelCPU<NumericType, D>> model_;
 
   AdvectionParameters advectionParams_;
   RayTracingParameters rayTracingParams_;
 
-  unsigned int numCycles_ = 0;
+  unsigned int numPulses_ = 0;
   NumericType pulseTime_ = 0.;
   NumericType purgePulseTime_ = 0.;
   NumericType coverageTimeStep_ = 1.;

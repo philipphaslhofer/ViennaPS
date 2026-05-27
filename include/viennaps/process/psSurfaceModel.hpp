@@ -24,26 +24,31 @@ public:
     // if no coverages get initialized here, they won't be used at all
   }
 
-  virtual void initializeProcessParameters() {
-    // if no process parameters get initialized here, they won't be used at all
-  }
-
   virtual void initializeSurfaceData(unsigned numGeometryPoints) {
     // if no surface data get initialized here, they won't be used at all
   }
 
+  virtual void initializeProcessParameters() {
+    // if no process parameters get initialized here, they won't be used at all
+  }
+
   virtual void setTimeStep(NumericType dt) {}
 
+  // Called once by the ALP strategy at the start of each chemistry pulse,
+  // before initializeSurfaceData. Models that maintain cycle-discretised
+  // state (e.g. JMAK-degraded inhibitor coverage) override this.
+  virtual void advanceCycle() {}
+
+  virtual void
+  updateCoverages(SmartPointer<viennals::PointData<NumericType>> rates,
+                  const std::vector<NumericType> &materialIds) {}
+
   virtual SmartPointer<std::vector<NumericType>>
-  calculateVelocities(SmartPointer<viennals::PointData<NumericType>> fluxes,
+  calculateVelocities(SmartPointer<viennals::PointData<NumericType>> rates,
                       const std::vector<Vec3D<NumericType>> &coordinates,
                       const std::vector<NumericType> &materialIds) {
     return nullptr;
   }
-
-  virtual void
-  updateCoverages(SmartPointer<viennals::PointData<NumericType>> fluxes,
-                  const std::vector<NumericType> &materialIds) {}
 
   // non-virtual functions
   auto getCoverages() const { return coverages; }

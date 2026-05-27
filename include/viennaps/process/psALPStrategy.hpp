@@ -1,11 +1,13 @@
 #pragma once
 
+#include "../psPlanarize.hpp"
+#include "../psToDiskMesh.hpp"
 #include "../psUnits.hpp"
 #include "psAdvectionHandler.hpp"
 #include "psCoverageManager.hpp"
 #include "psFluxEngine.hpp"
 #include "psProcessStrategy.hpp"
-
+#include <cmath>
 namespace viennaps {
 
 VIENNAPS_TEMPLATE_ND(NumericType, D)
@@ -142,13 +144,14 @@ private:
     Timer processTimer;
     processTimer.start();
 
+    const auto numPulses = context.atomicLayerParams.numPulses;
     const auto numCycles = context.atomicLayerParams.numCycles;
     const auto pulseTime = context.atomicLayerParams.pulseTime;
     const auto purgePulseTime = context.atomicLayerParams.purgePulseTime;
 
-    for (int cycle = 0; cycle < numCycles; ++cycle) {
-      VIENNACORE_LOG_INFO("Cycle: " + std::to_string(cycle + 1) + "/" +
-                          std::to_string(numCycles));
+    for (int pulse = 0; pulse < numPulses; ++pulse) {
+      VIENNACORE_LOG_INFO("Pulse: " + std::to_string(pulse + 1) + "/" +
+                          std::to_string(numPulses));
 
       // Prepare advection (expand level set based on discretization scheme)
       advectionHandler_.prepareAdvection(context);
@@ -159,6 +162,11 @@ private:
         VIENNACORE_LOG_WARNING("No coverages found in ALP model.");
         return ProcessResult::INVALID_INPUT;
       }
+      // Tick the ALD cycle on the surface model before it (re)builds its
+      // surface data. Surface models that don't care override this as no-op.
+      context.model->getSurfaceModel()->advanceCycle();
+      context.model->getSurfaceModel()->initializeSurfaceData(
+          context.diskMesh->nodes.size());
 
       double time = 0.;
       unsigned pulseIteration = 0;
@@ -173,21 +181,31 @@ private:
 
         // Clamp last step to land exactly on pulseTime
         double dt = std::min(coverageTimeStep, pulseTime - time);
-        context.model->getSurfaceModel()->setTimeStep(dt);
+        if (std::fabs(dt - coverageTimeStep) > 1e-10) {
+          context.model->getSurfaceModel()->setTimeStep(dt);
+        }
 
         // Calculate fluxes
         auto fluxes = SmartPointer<viennals::PointData<NumericType>>::New();
         PROCESS_CHECK(fluxEngine_->calculateFluxes(context, fluxes));
 
-        // Update coverages
+        // Update coverages/rates
         updateCoverages(context, fluxes);
 
-        outputIntermediateResults(context, fluxes, pulseIteration);
+        // Restore original timestep if it was clamped
+        if (std::fabs(dt - coverageTimeStep) > 1e-10) {
+          context.model->getSurfaceModel()->setTimeStep(coverageTimeStep);
+        }
+
+        // print intermediate output
+        if (Logger::hasIntermediate()) {
+          outputIntermediateResults(context, fluxes, pulseIteration);
+        }
 
         time += dt;
         pulseIteration++;
 
-        if (Logger::hasInfo()) {
+        if (Logger::hasIntermediate()) {
           std::stringstream stream;
           stream << std::fixed << std::setprecision(4) << "Pulse time: " << time
                  << " / " << pulseTime << " " << units::Time::toShortString();
@@ -204,27 +222,51 @@ private:
       // Calculate velocities in model
       auto fluxes = SmartPointer<viennals::PointData<NumericType>>::New();
       PROCESS_CHECK(fluxEngine_->calculateFluxes(context, fluxes));
+
       auto velocities = calculateVelocities(context, fluxes);
       context.model->getVelocityField()->prepare(context.domain, velocities,
                                                  0.);
 
-      // We don't move the coverages during the advection step, because they are
-      // re-initialized each cycle
-
+      // We don't move the coverages during the advection step, because they
+      // are re-initialized each cycle
+      const auto name = context.getProcessName();
+      const auto method =
+          name.find("Plasma") != std::string::npos ? "Plasma" : "Thermal";
+      const std::string baseName = "SingleParticleALD";
       // print intermediate output
       if (Logger::hasIntermediate()) {
-        const auto name = context.getProcessName();
+        auto surfaceModel = context.model->getSurfaceModel();
         context.diskMesh->getCellData().insertNextScalarData(*velocities,
                                                              "velocities");
+        mergeScalarData(context.diskMesh->getCellData(),
+                        surfaceModel->getCoverages());
+        mergeScalarData(context.diskMesh->getCellData(), fluxes);
+        if (auto surfaceData = surfaceModel->getSurfaceData())
+          mergeScalarData(context.diskMesh->getCellData(), surfaceData);
         viennals::VTKWriter<NumericType>(
             context.diskMesh,
-            name + "_" + std::to_string(context.currentIteration) + ".vtp")
+            context.intermediateOutputPath + baseName + "_" + method +
+                "_pulse_" + std::to_string(context.currentIteration) + ".vtp")
             .apply();
       }
 
       // Perform advection, updates processTime, reduces level set to width 1
       PROCESS_CHECK(advectionHandler_.performAdvection(context));
 
+      MeasureProfile<NumericType, D>(context.domain, 0.)
+          .save(context.intermediateOutputPath + baseName + "_" + method +
+                "_pulseSurface_" + std::to_string(context.currentIteration));
+
+      for (int cycle = 1; cycle < numCycles; ++cycle) {
+        if (Logger::hasInfo()) {
+          std::stringstream stream;
+          stream << std::fixed << std::setprecision(4) << "Cycle: " << cycle
+                 << " / " << numCycles << " " << units::Time::toShortString();
+          Logger::getInstance().addInfo(stream.str()).print();
+        }
+        // Perform advection, updates processTime, reduces level set to width 1
+        PROCESS_CHECK(advectionHandler_.performAdvection(context));
+      }
       ++context.currentIteration;
     }
 
@@ -252,6 +294,9 @@ private:
       const unsigned pulseIteration) {
     if (Logger::hasIntermediate()) {
       auto const name = context.getProcessName();
+      auto const method =
+          name.find("Plasma") != std::string::npos ? "Plasma" : "Thermal";
+      const std::string baseName = "SingleParticleALD";
       auto surfaceModel = context.model->getSurfaceModel();
       mergeScalarData(context.diskMesh->getCellData(),
                       surfaceModel->getCoverages());
@@ -259,7 +304,8 @@ private:
       if (auto surfaceData = surfaceModel->getSurfaceData())
         mergeScalarData(context.diskMesh->getCellData(), surfaceData);
       viennals::VTKWriter<NumericType>(
-          context.diskMesh, context.intermediateOutputPath + name + "_pulse_" +
+          context.diskMesh, context.intermediateOutputPath + baseName + "_" +
+                                method + "_pulse_" +
                                 std::to_string(context.currentIteration) + "_" +
                                 std::to_string(pulseIteration) + ".vtp")
           .apply();
@@ -273,12 +319,12 @@ private:
     assert(points.size() > 0);
     auto const &materialIds =
         *context.diskMesh->getCellData().getScalarData("MaterialIds");
-    return context.model->getSurfaceModel()->calculateVelocities(fluxes, points,
-                                                                 materialIds);
+    return context.model->getSurfaceModel()->calculateVelocities(
+        fluxes, points, materialIds);
   }
 
   void updateCoverages(ProcessContext<NumericType, D> &context,
-                       SmartPointer<viennals::PointData<NumericType>> &fluxes) {
+                   SmartPointer<viennals::PointData<NumericType>> &fluxes) {
     auto surfaceModel = context.model->getSurfaceModel();
     assert(surfaceModel != nullptr);
     assert(surfaceModel->getCoverages() != nullptr);
@@ -289,7 +335,7 @@ private:
     auto const &materialIds =
         *context.diskMesh->getCellData().getScalarData("MaterialIds");
 
-    surfaceModel->updateCoverages(fluxes, materialIds);
+    context.model->getSurfaceModel()->updateCoverages(fluxes, materialIds);
   }
 
   void updateState(ProcessContext<NumericType, D> &context) {

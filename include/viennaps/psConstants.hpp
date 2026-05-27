@@ -8,6 +8,7 @@ static constexpr double kB = 8.617333262 * 1e-5; // eV / K
 static constexpr double roomTemperature = 300.;  // K
 static constexpr double N_A = 6.0221367e3; //  Avogadro's number in 10^20 mol^-1
 static constexpr double R = 8.314;         // Ideal gas constant in J/(mol K)
+static constexpr double eV = 1.60218e-19;  // eV to Joule conversion factor
 
 inline double torrToPascal(double torr) { return torr * 133.322; }
 
@@ -16,6 +17,8 @@ inline double celsiusToKelvin(double celsius) { return celsius + 273.15; }
 inline double radToDeg(double rad) { return rad * 180. / M_PI; }
 
 inline double degToRad(double deg) { return deg * M_PI / 180.; }
+
+inline double evToJoule(double energyInEv) { return energyInEv * eV; }
 
 // p: pressure in torr
 // T: temperature in Celsius

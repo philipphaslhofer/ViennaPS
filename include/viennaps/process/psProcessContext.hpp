@@ -80,6 +80,11 @@ VIENNAPS_TEMPLATE_ND(NumericType, D) struct ProcessContext {
 
     std::stringstream stream;
     stream << "Process Context Flags:";
+    if (model) {
+      stream << "\n    Process Name: "
+             << model->getProcessName().value_or("default");
+      stream << "\n\thasGPUModel: " << util::boolString(model->hasGPUModel());
+    }
     stream << "\n\tisGeometric: " << util::boolString(flags.isGeometric)
            << "\n\tuseFluxEngine: " << util::boolString(flags.useFluxEngine)
            << "\n\tuseAdvectionCallback: "
@@ -91,11 +96,7 @@ VIENNAPS_TEMPLATE_ND(NumericType, D) struct ProcessContext {
            << "\n\tisAnalytic: " << util::boolString(flags.isAnalytic)
            << "\n\tdomainHasPeriodicBoundaries: "
            << util::boolString(flags.domainHasPeriodicBoundaries);
-    if (model) {
-      stream << "\nProcess Name: "
-             << model->getProcessName().value_or("default");
-      stream << "\n\tHas GPU Model: " << util::boolString(model->hasGPUModel());
-    }
+    
     VIENNACORE_LOG_DEBUG(stream.str());
   }
 

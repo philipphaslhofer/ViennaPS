@@ -111,13 +111,15 @@ struct CoverageParameters {
 };
 
 struct AtomicLayerProcessParameters {
+  unsigned numPulses = 1;
   unsigned numCycles = 1;
   double pulseTime = 1.0;
-  double coverageTimeStep = 1.0;
   double purgePulseTime = 0.0;
+  double coverageTimeStep = 1.0;
 
   auto toMetaData() const {
     std::unordered_map<std::string, std::vector<double>> metaData;
+    metaData["NumPulses"] = {static_cast<double>(numPulses)};
     metaData["NumCycles"] = {static_cast<double>(numCycles)};
     metaData["PulseTime"] = {pulseTime};
     metaData["CoverageTimeStep"] = {coverageTimeStep};
@@ -127,6 +129,13 @@ struct AtomicLayerProcessParameters {
 
   auto toMetaDataString() const { return util::metaDataToString(toMetaData()); }
 };
+
+template <class ParamType>
+concept ProcessParamConcept =
+    std::is_same_v<ParamType, RayTracingParameters> ||
+    std::is_same_v<ParamType, AdvectionParameters> ||
+    std::is_same_v<ParamType, CoverageParameters> ||
+    std::is_same_v<ParamType, AtomicLayerProcessParameters>;
 
 template <typename NumericType> class ProcessParams {
 private:
