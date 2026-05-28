@@ -265,7 +265,7 @@ private:
       // Perform advection, updates processTime, reduces level set to width 1
       PROCESS_CHECK(advectionHandler_.performAdvection(context));
 
-      MeasureProfile<NumericType, D>(context.domain, 0.)
+      MeasureProfile<NumericType, D>(context.domain)
           .save(context.intermediateOutputPath + "profile_" +
                 std::to_string(context.currentIteration));
 

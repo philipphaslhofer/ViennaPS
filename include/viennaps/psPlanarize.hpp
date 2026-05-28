@@ -49,14 +49,23 @@ PS_PRECOMPILE_PRECISION_DIMENSION(Planarize)
 VIENNAPS_TEMPLATE_ND(NumericType, D) class MeasureProfile {
   SmartPointer<Domain<NumericType, D>> pDomain_;
   NumericType cutoffPosition_ = 0.;
+  bool planarize_ = false; // only cut when a cutoff was explicitly supplied
   std::vector<NumericType> positions_;
   std::vector<NumericType> heights_;
 
 public:
   MeasureProfile() = default;
+
+  // Measure the full surface as-is (no planarization). Use this for an
+  // upward-growing deposition front, where cutting at a fixed plane would
+  // delete the very material being measured.
+  explicit MeasureProfile(SmartPointer<Domain<NumericType, D>> domain)
+      : pDomain_(domain) {}
+
+  // Planarize at the given cutoff height before measuring.
   MeasureProfile(SmartPointer<Domain<NumericType, D>> domain,
                  const NumericType passedCutoff)
-      : pDomain_(domain), cutoffPosition_(passedCutoff) {}
+      : pDomain_(domain), cutoffPosition_(passedCutoff), planarize_(true) {}
 
   void setDomain(SmartPointer<Domain<NumericType, D>> domain) {
     pDomain_ = domain;
@@ -64,13 +73,15 @@ public:
 
   void setCutoffPosition(const NumericType passedCutoff) {
     cutoffPosition_ = passedCutoff;
+    planarize_ = true;
   }
 
   void apply() {
     auto domain = SmartPointer<Domain<NumericType, D>>::New();
     domain->deepCopy(pDomain_);
 
-    Planarize<NumericType, D>(domain, cutoffPosition_).apply();
+    if (planarize_)
+      Planarize<NumericType, D>(domain, cutoffPosition_).apply();
     auto mesh = viennals::Mesh<NumericType>::New();
     viennals::ToSurfaceMesh<NumericType, D>(domain->getSurface(), mesh).apply();
 
