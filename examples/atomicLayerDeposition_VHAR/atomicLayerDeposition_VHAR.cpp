@@ -64,8 +64,7 @@ int main(int argc, char **argv) {
   auto &logger = ps::Logger::getInstance();
 
   std::string modelName;
-  NumericType gpc = static_cast<NumericType>(params.get("totalCycles")) /
-                    params.get("numPulses") * params.get("growthPerCycle");
+  NumericType gpc = params.get("growthPerCycle");
 
 #ifdef USE_GPU
   ps::SmartPointer<ps::ProcessModelBase<NumericType, D>> model;
@@ -81,12 +80,15 @@ int main(int argc, char **argv) {
     logger.addInfo("Using SingleParticleALD plasma GPU model.").print();
     modelName = "SingleParticleALD_Plasma";
 
+    using ValueMap = ps::MaterialValueMap<NumericType>;
+    const auto sticking = params.get("stickingProbability");
     model =
         ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
-            params.get("stickingProbability"),
-            params.get("recombinationProbability"), gpc, params.get("timeStep"),
-            params.get("evFlux"), params.get("inFlux"), params.get("s0"),
-            gasMFP);
+            ValueMap::fromDefault(sticking),
+            params.get("recombinationProbability"),
+            ValueMap::fromDefault(gpc), params.get("timeStep"),
+            params.get("evFlux"), params.get("inFlux"),
+            ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
   }
 #else
   ps::SmartPointer<ps::ProcessModelBase<NumericType, D>> model;
@@ -102,10 +104,14 @@ int main(int argc, char **argv) {
     logger.addInfo("Using SingleParticleALD plasma CPU model.").print();
     modelName = "SingleParticleALD_Plasma";
 
+    using ValueMap = ps::MaterialValueMap<NumericType>;
+    const auto sticking = params.get("stickingProbability");
     model = ps::SmartPointer<ps::SingleParticlePlasmaALD<NumericType, D>>::New(
-        params.get("stickingProbability"),
-        params.get("recombinationProbability"), gpc, params.get("timeStep"),
-        params.get("evFlux"), params.get("inFlux"), params.get("s0"), gasMFP);
+        ValueMap::fromDefault(sticking),
+        params.get("recombinationProbability"),
+        ValueMap::fromDefault(gpc), params.get("timeStep"),
+        params.get("evFlux"), params.get("inFlux"),
+        ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
   }
 #endif
 

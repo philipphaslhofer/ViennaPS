@@ -1,0 +1,37 @@
+# Minimal JMAK-degradation test on a flat wafer with inhibitor coverage = 1.0
+# everywhere. Run the example with no arguments to use this file.
+
+# Geometry (2D wafer)
+gridDelta   = 0.01    # um
+xExtent     = 1.0     # um
+yExtent     = 1.0     # um (unused in 2D, but the Domain ctor requires it)
+baseHeight  = 0.0     # um
+
+# ALP cycles
+pulseTime        = 0.1    # s
+purgePulseTime   = 0.0     # s
+coverageTimeStep = 0.001    # s
+numPulses        = 100
+numCycles        = 1
+
+# Reactor / gas (feeds constants::gasMeanFreePath)
+pressure    = 0.1     # torr
+temperature = 220     # °C
+diameter    = 2.75    # angstroms
+
+# Plasma-ALD chemistry
+stickingProbability      = 0.1
+recombinationProbability = 0.0
+gpc                      = 0.001     # um per fully active cycle
+s0                       = 1.0
+evFlux                   = 0.0
+inFlux                   = 1.0e6
+
+# JMAK cycle-counted inhibitor degradation:
+#   theta_inh(n) = theta_inh^0 * exp(-jmakK * max(n - jmakN0, 0)^jmakM)
+jmakK  = 1.0e-6
+jmakN0 = 20
+jmakM  = 2
+
+# Ray tracing
+numRays = 1000

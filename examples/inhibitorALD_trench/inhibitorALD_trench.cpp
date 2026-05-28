@@ -128,8 +128,7 @@ int main(int argc, char **argv) {
                                                params.get("diameter"));
   logger.addInfo("Mean free path: " + std::to_string(gasMFP) + " um").print();
 
-  NumericType gpc = static_cast<NumericType>(params.get("totalCycles")) /
-                    params.get("numPulses") * params.get("growthPerCycle");
+  NumericType gpc = params.get("growthPerCycle");
 
   logger.addInfo("Now applying SingleParticleCVD plasma GPU model.").print();
 
@@ -176,11 +175,15 @@ int main(int argc, char **argv) {
 
   logger.addInfo("Now applying SingleParticleALD plasma GPU model.").print();
   logger.addDebug("Creating Model.").print();
+  using ValueMap = ps::MaterialValueMap<NumericType>;
+  const auto sticking = params.get("stickingProbability");
   auto peald =
       ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
-          params.get("stickingProbability"),
-          params.get("recombinationProbability"), gpc, params.get("timeStep"),
-          params.get("evFlux"), params.get("inFlux"), params.get("s0"), gasMFP);
+          ValueMap::fromDefault(sticking),
+          params.get("recombinationProbability"),
+          ValueMap::fromDefault(gpc), params.get("timeStep"),
+          params.get("evFlux"), params.get("inFlux"),
+          ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
 
   // Configure the surface model against the final ALD geometry. Must come
   // after the LS surgery above so the disk-mesh point count matches what

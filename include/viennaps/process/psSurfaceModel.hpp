@@ -35,9 +35,11 @@ public:
   virtual void setTimeStep(NumericType dt) {}
 
   // Called once by the ALP strategy at the start of each chemistry pulse,
-  // before initializeSurfaceData. Models that maintain cycle-discretised
-  // state (e.g. JMAK-degraded inhibitor coverage) override this.
-  virtual void advanceCycle() {}
+  // before initializeSurfaceData. `step` is the number of ALD cycles
+  // represented by this pulse (AtomicLayerProcessParameters::numCycles).
+  // Models that maintain cycle-discretised state (e.g. JMAK-degraded
+  // inhibitor coverage) override this.
+  virtual void advanceCycle(unsigned step = 1) {}
 
   virtual void
   updateCoverages(SmartPointer<viennals::PointData<NumericType>> rates,

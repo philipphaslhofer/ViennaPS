@@ -121,6 +121,8 @@ struct AtomicLayerProcessParameters {
     std::unordered_map<std::string, std::vector<double>> metaData;
     metaData["NumPulses"] = {static_cast<double>(numPulses)};
     metaData["NumCycles"] = {static_cast<double>(numCycles)};
+    metaData["TotalCycles"] = {static_cast<double>(numPulses) *
+                               static_cast<double>(numCycles)};
     metaData["PulseTime"] = {pulseTime};
     metaData["CoverageTimeStep"] = {coverageTimeStep};
     metaData["PurgePulseTime"] = {purgePulseTime};

@@ -2,6 +2,7 @@
 
 #include "../process/psProcessModel.hpp"
 #include "../materials/psMaterialMap.hpp"
+#include "../materials/psMaterialValueMap.hpp"
 
 #include <unordered_map>
 
@@ -17,12 +18,12 @@ class SingleParticlePlasmaALDSurfaceModel : public SurfaceModel<NumericType> {
   using SurfaceModel<NumericType>::surfaceData;
 
   NumericType dt_;
-  const std::unordered_map<Material, NumericType> gpc_;
-  const std::unordered_map<Material, NumericType> s0_;
+  const MaterialValueMap<NumericType> gpc_;
+  const MaterialValueMap<NumericType> s0_;
 
   const NumericType ev_;
   const NumericType flux_;
-  const std::unordered_map<Material, NumericType> sticking_;
+  const MaterialValueMap<NumericType> sticking_;
   const NumericType recombination_;
 
   std::vector<NumericType> persistentInhibitor_;
@@ -34,16 +35,18 @@ class SingleParticlePlasmaALDSurfaceModel : public SurfaceModel<NumericType> {
   bool inhibitorNeedsRefresh_ = false;    // recompute damped channel next updateCoverages
 
 public:
-  SingleParticlePlasmaALDSurfaceModel(NumericType dt, std::unordered_map<Material, NumericType> gpc,
+  SingleParticlePlasmaALDSurfaceModel(NumericType dt,
+                                      MaterialValueMap<NumericType> gpc,
                                       NumericType ev, NumericType flux,
-                                      std::unordered_map<Material, NumericType> sticking,
-                                      NumericType recombination, std::unordered_map<Material, NumericType> s0)
-      : dt_(dt), gpc_(gpc), s0_(s0), ev_(ev), flux_(flux), sticking_(sticking),
-        recombination_(recombination) {}
+                                      MaterialValueMap<NumericType> sticking,
+                                      NumericType recombination,
+                                      MaterialValueMap<NumericType> s0)
+      : dt_(dt), gpc_(std::move(gpc)), s0_(std::move(s0)), ev_(ev), flux_(flux),
+        sticking_(std::move(sticking)), recombination_(recombination) {}
 
   void setTimeStep(NumericType dt) override { dt_ = dt; }
 
-  void advanceCycle() override { ++currentCycle_; }
+  void advanceCycle(unsigned step = 1) override { currentCycle_ += step; }
 
   void setK(NumericType K) { K_default_ = K; }
   void setJMAKParams(NumericType K, NumericType n0, NumericType m) {
@@ -131,7 +134,8 @@ public:
     assert(coverage && coverage->size() == numPoints);
 
     for (size_t i = 0; i < numPoints; ++i) {
-      depoRate[i] = gpc_.at(MaterialMap::mapToMaterial(materialIds[i])) * coverage->at(i);
+      depoRate[i] = gpc_.get(MaterialMap::mapToMaterial(materialIds[i])) *
+                    coverage->at(i);
     }
 
     return SmartPointer<std::vector<NumericType>>::New(std::move(depoRate));
@@ -169,8 +173,9 @@ public:
     }
 
     for (size_t i = 0; i < numPoints; ++i) {
-      const auto ads =
-          flux_ * particleFlux->at(i) * sticking_.at(MaterialMap::mapToMaterial(materialIds[i])) * (1 - coverage->at(i));
+      const auto mat = MaterialMap::mapToMaterial(materialIds[i]);
+      const auto ads = flux_ * particleFlux->at(i) * sticking_.get(mat) *
+                       (1 - coverage->at(i));
       const auto evap = ev_ * coverage->at(i);
 
       adsorption->at(i) = ads;
@@ -178,11 +183,11 @@ public:
 
       // Inhibitor gates the source term per InhibitorASALD-CoverageModel §2:
       //   dθ/dt = s0·β·Γ·(1-θ)·(1-θ_inh) − k_ev·θ
-      // Evaporation acts on already-adsorbed coverage 
+      // Evaporation acts on already-adsorbed coverage
       const NumericType gate = persistentInhibitor_.empty()
                                    ? NumericType(1.0)
                                    : (NumericType(1.0) - inhibitor->at(i));
-      coverage->at(i) += (ads * gate - evap) * dt_ / s0_.at(MaterialMap::mapToMaterial(materialIds[i]));
+      coverage->at(i) += (ads * gate - evap) * dt_ / s0_.get(mat);
 
       if (coverage->at(i) < NumericType(0.0)) {
         VIENNACORE_LOG_INFO("PlasmaALD: Coverage underflow at point " +
@@ -256,40 +261,16 @@ namespace gpu {
 template <typename NumericType, int D>
 class SingleParticlePlasmaALD : public ProcessModelGPU<NumericType, D> {
 public:
-  // Scalar ctor: broadcasts gpc/s0/sticking to single-entry maps keyed by
-  // Material::Undefined so the surface-model lookup transparently falls back.
-  SingleParticlePlasmaALD(
-      NumericType stickingProbability,      // particle sticking probability
-      NumericType recombinationProbability, // recombination probability
-      NumericType gpc,                      // pre-computed growth per cycle
-      NumericType
-          coverageTimeStep,    // time step for solving the coverage equation
-      NumericType evFlux,      // evaporation flux
-      NumericType inFlux,      // incoming flux
-      NumericType s0,          // saturation coverage
-      NumericType gasMFP // mean free path of the particles in the gas
-  )
-      : SingleParticlePlasmaALD(
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, stickingProbability}},
-            recombinationProbability,
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, gpc}},
-            coverageTimeStep, evFlux, inFlux,
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, s0}},
-            gasMFP, stickingProbability) {}
-
-  // Map ctor. rayStickingProbability is the single scalar adsorption
-  // coefficient used by the ray tracer (independent of the per-material
-  // surface adsorption stored in the surface model).
-  SingleParticlePlasmaALD(
-      std::unordered_map<Material, NumericType> sticking,
-      NumericType recombinationProbability,
-      std::unordered_map<Material, NumericType> gpc,
-      NumericType coverageTimeStep, NumericType evFlux, NumericType inFlux,
-      std::unordered_map<Material, NumericType> s0, NumericType gasMFP,
-      NumericType rayStickingProbability) {
+  // rayStickingProbability is the scalar adsorption coefficient used by the
+  // ray tracer (independent of the per-material surface adsorption stored in
+  // the surface model).
+  SingleParticlePlasmaALD(MaterialValueMap<NumericType> sticking,
+                          NumericType recombinationProbability,
+                          MaterialValueMap<NumericType> gpc,
+                          NumericType coverageTimeStep, NumericType evFlux,
+                          NumericType inFlux,
+                          MaterialValueMap<NumericType> s0, NumericType gasMFP,
+                          NumericType rayStickingProbability) {
     if (gasMFP > 0) {
       VIENNACORE_LOG_WARNING(
           "Mean free path > 0 specified for GPU SingleParticlePlasmaALD model. "
@@ -337,15 +318,13 @@ public:
     this->processMetaData["gasMeanFreePath"] = std::vector<double>{gasMFP};
 
     auto emitMap = [this](const std::string &suffix,
-                          const std::unordered_map<Material, NumericType> &m) {
-      auto itU = m.find(Material::Undefined);
-      if (itU != m.end())
-        this->processMetaData[suffix] = std::vector<double>{double(itU->second)};
-      for (const auto &p : m) {
-        if (p.first == Material::Undefined)
-          continue;
-        this->processMetaData[MaterialMap::toString(p.first) + " " + suffix] =
-            std::vector<double>{double(p.second)};
+                          const MaterialValueMap<NumericType> &m) {
+      this->processMetaData[std::string("default ") + suffix] =
+          std::vector<double>{double(m.getDefault())};
+      for (auto entry : m) {
+        this->processMetaData[MaterialMap::toString(entry.material) + " " +
+                              suffix] =
+            std::vector<double>{double(entry.value)};
       }
     };
     emitMap("gpc", gpc);
@@ -381,40 +360,16 @@ private:
 template <typename NumericType, int D>
 class SingleParticlePlasmaALD : public ProcessModelCPU<NumericType, D> {
 public:
-  // Scalar ctor: broadcasts gpc/s0/sticking to single-entry maps keyed by
-  // Material::Undefined so the surface-model lookup transparently falls back.
-  SingleParticlePlasmaALD(
-      NumericType stickingProbability,      // particle sticking probability
-      NumericType recombinationProbability, // recombination probability
-      NumericType gpc,                      // pre-computed growth per cycle
-      NumericType
-          coverageTimeStep,    // time step for solving the coverage equation
-      NumericType evFlux,      // evaporation flux
-      NumericType inFlux,      // incoming flux
-      NumericType s0,          // saturation coverage
-      NumericType gasMFP // mean free path of the particles in the gas
-  )
-      : SingleParticlePlasmaALD(
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, stickingProbability}},
-            recombinationProbability,
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, gpc}},
-            coverageTimeStep, evFlux, inFlux,
-            std::unordered_map<Material, NumericType>{
-                {Material::Undefined, s0}},
-            gasMFP, stickingProbability) {}
-
-  // Map ctor. rayStickingProbability is the scalar adsorption coefficient
-  // used by the ray tracer (independent of the per-material surface
-  // adsorption stored in the surface model).
-  SingleParticlePlasmaALD(
-      std::unordered_map<Material, NumericType> sticking,
-      NumericType recombinationProbability,
-      std::unordered_map<Material, NumericType> gpc,
-      NumericType coverageTimeStep, NumericType evFlux, NumericType inFlux,
-      std::unordered_map<Material, NumericType> s0, NumericType gasMFP,
-      NumericType rayStickingProbability)
+  // rayStickingProbability is the scalar adsorption coefficient used by the
+  // ray tracer (independent of the per-material surface adsorption stored in
+  // the surface model).
+  SingleParticlePlasmaALD(MaterialValueMap<NumericType> sticking,
+                          NumericType recombinationProbability,
+                          MaterialValueMap<NumericType> gpc,
+                          NumericType coverageTimeStep, NumericType evFlux,
+                          NumericType inFlux,
+                          MaterialValueMap<NumericType> s0, NumericType gasMFP,
+                          NumericType rayStickingProbability)
       : sticking_(std::move(sticking)),
         recombinationProbability_(recombinationProbability),
         gpc_(std::move(gpc)), coverageTimeStep_(coverageTimeStep),
@@ -450,15 +405,13 @@ public:
     this->processMetaData["gasMeanFreePath"] = std::vector<double>{gasMFP_};
 
     auto emitMap = [this](const std::string &suffix,
-                          const std::unordered_map<Material, NumericType> &m) {
-      auto itU = m.find(Material::Undefined);
-      if (itU != m.end())
-        this->processMetaData[suffix] = std::vector<double>{double(itU->second)};
-      for (const auto &p : m) {
-        if (p.first == Material::Undefined)
-          continue;
-        this->processMetaData[MaterialMap::toString(p.first) + " " + suffix] =
-            std::vector<double>{double(p.second)};
+                          const MaterialValueMap<NumericType> &m) {
+      this->processMetaData[std::string("default ") + suffix] =
+          std::vector<double>{double(m.getDefault())};
+      for (auto entry : m) {
+        this->processMetaData[MaterialMap::toString(entry.material) + " " +
+                              suffix] =
+            std::vector<double>{double(entry.value)};
       }
     };
     emitMap("gpc", gpc_);
@@ -499,13 +452,13 @@ public:
 #endif
 
 private:
-  std::unordered_map<Material, NumericType> sticking_;
+  MaterialValueMap<NumericType> sticking_;
   NumericType recombinationProbability_;
-  std::unordered_map<Material, NumericType> gpc_;
+  MaterialValueMap<NumericType> gpc_;
   NumericType coverageTimeStep_;
   NumericType evFlux_;
   NumericType inFlux_;
-  std::unordered_map<Material, NumericType> s0_;
+  MaterialValueMap<NumericType> s0_;
   NumericType gasMFP_;
   NumericType rayStickingProbability_;
 

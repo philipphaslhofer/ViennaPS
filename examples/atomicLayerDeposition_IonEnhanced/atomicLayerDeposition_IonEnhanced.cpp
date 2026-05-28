@@ -56,8 +56,7 @@ int main(int argc, char **argv) {
 
   auto &logger = ps::Logger::getInstance();
 
-  NumericType gpc = static_cast<NumericType>(params.get("totalCycles")) /
-                    params.get("numPulses") * params.get("growthPerCycle");
+  NumericType gpc = params.get("growthPerCycle");
 
   std::string modelName = "IonEnhancedPlasmaALD";
   logger.addInfo("Using IonEnhancedPlasmaALD model.").print();
