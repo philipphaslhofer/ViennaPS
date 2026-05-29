@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
   std::string modelName;
   NumericType gpc = params.get("growthPerCycle");
 
-#ifdef USE_GPU
+#ifdef VIENNACORE_COMPILE_GPU
   ps::SmartPointer<ps::ProcessModelBase<NumericType, D>> model;
   if (!params.m.count("recombinationProbability") ||
       !params.get("recombinationProbability")) {
@@ -138,7 +138,7 @@ int main(int argc, char **argv) {
 
   ps::Logger::getInstance().addIntermediate("Running Process.").print();
 
-#ifdef USE_GPU
+#ifdef VIENNACORE_COMPILE_GPU
   ps::Process<NumericType, D> ALP(domain, model);
   ALP.setParameters(rayParams);
   ALP.setParameters(advParams);

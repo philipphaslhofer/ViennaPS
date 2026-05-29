@@ -54,6 +54,16 @@ int main(int argc, char **argv) {
 
   using MatValMap = ps::MaterialValueMap<NumericType>;
   const auto sticking = params.get("stickingProbability");
+#ifdef VIENNACORE_COMPILE_GPU
+  auto peald =
+      ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
+          MatValMap::fromDefault(sticking),
+          params.get("recombinationProbability"),
+          MatValMap::fromDefault(params.get("gpc")),
+          params.get("coverageTimeStep"), params.get("evFlux"),
+          params.get("inFlux"),
+          MatValMap::fromDefault(params.get("s0")), gasMFP, sticking);
+#else
   auto peald =
       ps::SmartPointer<ps::SingleParticlePlasmaALD<NumericType, D>>::New(
           MatValMap::fromDefault(sticking),
@@ -62,19 +72,7 @@ int main(int argc, char **argv) {
           params.get("coverageTimeStep"), params.get("evFlux"),
           params.get("inFlux"),
           MatValMap::fromDefault(params.get("s0")), gasMFP, sticking);
-
-  // --- GPU alternative (requires VIENNAPS_USE_GPU; the GPU wrapper lives
-  //     in the same header, namespace ps::gpu). Swap the lines above and the
-  //     setFluxEngineType call below to switch.
-  // auto peald =
-  //     ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
-  //         MatValMap::fromDefault(sticking),
-  //         params.get("recombinationProbability"),
-  //         MatValMap::fromDefault(params.get("gpc")),
-  //         params.get("coverageTimeStep"), params.get("evFlux"),
-  //         params.get("inFlux"),
-  //         MatValMap::fromDefault(params.get("s0")), gasMFP, sticking);
-  // ALP.setFluxEngineType(ps::FluxEngineType::GPU_TRIANGLE);
+#endif
 
   // ----- Hardcoded inhibitor coverage = 1.0 on every surface point -----
   auto diskMesh = ps::SmartPointer<viennals::Mesh<NumericType>>::New();
@@ -94,15 +92,6 @@ int main(int argc, char **argv) {
   const auto jmakK = params.get("jmakK");
   const auto jmakN0 = params.get("jmakN0");
   const auto jmakM = params.get("jmakM");
-  for (unsigned n = 1; n <= numCycles; ++n) {
-    const double age = std::max(double(n) - double(jmakN0), 0.0);
-    const double theta = std::exp(-jmakK * std::pow(age, jmakM));
-    logger
-        .addInfo("cycle " + std::to_string(n) +
-                 "  theta_inh=" + std::to_string(theta) +
-                 "  active=" + std::to_string(1.0 - theta))
-        .print();
-  }
 
   // ----- Process -----
   ps::AtomicLayerProcessParameters alpParams;
@@ -123,7 +112,11 @@ int main(int argc, char **argv) {
   ALP.setParameters(rayParams);
   ALP.setParameters(advParams);
   ALP.setParameters(alpParams);
+#ifdef VIENNACORE_COMPILE_GPU
+  ALP.setFluxEngineType(ps::FluxEngineType::GPU_TRIANGLE);
+#else
   ALP.setFluxEngineType(ps::FluxEngineType::CPU_DISK);
+#endif
   ALP.setIntermediateOutputPath("./inhibitorWafer_");
 
   domain->saveVolumeMesh("inhibitorWafer_initial");

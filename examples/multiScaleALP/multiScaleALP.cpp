@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
   }
 
 // m_NH3/m_HF = 0.8515
-#ifdef USE_GPU
+#ifdef VIENNACORE_COMPILE_GPU
   auto model = ps::SmartPointer<ps::gpu::MultiParticleALP<NumericType, D>>::New(
       params.get("neutralSticking"), params.get("etchantSticking"),
       params.get("timeStep"),neutralConcentration,
@@ -195,7 +195,7 @@ int main(int argc, char **argv) {
 
   ps::Logger::getInstance().addIntermediate("Running Process.").print();
 
-#ifdef USE_GPU
+#ifdef VIENNACORE_COMPILE_GPU
   ps::Process<NumericType, D> ALP(domain, model);
   ALP.setParameters(rayParams);
   ALP.setParameters(advParams);

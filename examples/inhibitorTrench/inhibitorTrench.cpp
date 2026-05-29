@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
 
   NumericType gpc = params.get("growthPerCycle");
 
-  logger.addInfo("Now applying SingleParticleCVD plasma GPU model.").print();
+  logger.addInfo("Now applying SingleParticleCVD plasma model.").print();
 
   // process pecvd encompasses surface model and particle types
   auto pecvd = ps::SmartPointer<ps::TEOSPECVD<NumericType, D>>::New(
@@ -148,7 +148,11 @@ int main(int argc, char **argv) {
   cvdAdvParams.velocityOutput = true; // persist AdvectionVelocities on top LS
   CVD.setParameters(cvdAdvParams);
   CVD.setProcessDuration(params.get("processTime"));
+#ifdef VIENNACORE_COMPILE_GPU
   CVD.setFluxEngineType(ps::FluxEngineType::GPU_TRIANGLE);
+#else
+  CVD.setFluxEngineType(ps::FluxEngineType::CPU_DISK);
+#endif
 
   domain->saveVolumeMesh("PECVD_initial");
   CVD.apply();
@@ -173,10 +177,11 @@ int main(int argc, char **argv) {
   domain->saveVolumeMesh("PEALD_initial");
   domain->duplicateTopLevelSet(ps::Material::TiO2);
 
-  logger.addInfo("Now applying SingleParticleALD plasma GPU model.").print();
+  logger.addInfo("Now applying SingleParticleALD plasma model.").print();
   logger.addDebug("Creating Model.").print();
   using ValueMap = ps::MaterialValueMap<NumericType>;
   const auto sticking = params.get("stickingProbability");
+#ifdef VIENNACORE_COMPILE_GPU
   auto peald =
       ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
           ValueMap::fromDefault(sticking),
@@ -184,6 +189,15 @@ int main(int argc, char **argv) {
           ValueMap::fromDefault(gpc), params.get("timeStep"),
           params.get("evFlux"), params.get("inFlux"),
           ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
+#else
+  auto peald =
+      ps::SmartPointer<ps::SingleParticlePlasmaALD<NumericType, D>>::New(
+          ValueMap::fromDefault(sticking),
+          params.get("recombinationProbability"),
+          ValueMap::fromDefault(gpc), params.get("timeStep"),
+          params.get("evFlux"), params.get("inFlux"),
+          ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
+#endif
 
   // Configure the surface model against the final ALD geometry. Must come
   // after the LS surgery above so the disk-mesh point count matches what
@@ -217,7 +231,11 @@ int main(int argc, char **argv) {
   ALP.setParameters(rayParams);
   ALP.setParameters(advParams);
   ALP.setParameters(alpParams);
+#ifdef VIENNACORE_COMPILE_GPU
   ALP.setFluxEngineType(ps::FluxEngineType::GPU_TRIANGLE);
+#else
+  ALP.setFluxEngineType(ps::FluxEngineType::CPU_DISK);
+#endif
 
   logger.addInfo("Running Process.").print();
   ALP.apply();
