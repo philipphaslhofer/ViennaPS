@@ -11,8 +11,8 @@ baseHeight  = 0.0     # um
 pulseTime        = 0.1    # s
 purgePulseTime   = 0.0     # s
 coverageTimeStep = 0.001    # s
-numPulses        = 100
-numCycles        = 1
+numPulses        = 30
+numCycles        = 20
 
 # Reactor / gas (feeds constants::gasMeanFreePath)
 pressure    = 0.1     # torr
@@ -22,16 +22,16 @@ diameter    = 2.75    # angstroms
 # Plasma-ALD chemistry
 stickingProbability      = 0.1
 recombinationProbability = 0.0
-gpc                      = 0.001     # um per fully active cycle
+gpc                      = 5.6e-5     # um per fully active cycle
 s0                       = 1.0
 evFlux                   = 0.0
-inFlux                   = 1.0e6
+inFlux                   = 1.0e4
 
 # JMAK cycle-counted inhibitor degradation:
 #   theta_inh(n) = theta_inh^0 * exp(-jmakK * max(n - jmakN0, 0)^jmakM)
-jmakK  = 1.0e-6
-jmakN0 = 20
+jmakK  = 1.3e-7
+jmakN0 = 100
 jmakM  = 2
 
 # Ray tracing
-numRays = 1000
+numRays = 5000
