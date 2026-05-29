@@ -1,5 +1,4 @@
 #include <geometries/psMakeTrench.hpp>
-#include <models/psSingleParticleALD.hpp>
 #include <models/psSingleParticlePlasmaALD.hpp>
 #include <process/psProcess.hpp>
 #include <psConstants.hpp>
@@ -63,57 +62,49 @@ int main(int argc, char **argv) {
 
   auto &logger = ps::Logger::getInstance();
 
-  std::string modelName;
   NumericType gpc = params.get("growthPerCycle");
 
-#ifdef USE_GPU
-  ps::SmartPointer<ps::ProcessModelBase<NumericType, D>> model;
-  if (!params.m.count("recombinationProbability") ||
-      !params.get("recombinationProbability")) {
-    logger.addInfo("Using SingleParticleALD thermal GPU model.").print();
-    modelName = "SingleParticleALD_Thermal";
+  // Force the inhibitor-capable plasma model. JMAK degradation is left off:
+  // setJMAKParams is never called, so K stays 0 and the seeded inhibitor
+  // coverage holds constant across all cycles.
+  const std::string modelName = "SingleParticlePlasmaALD";
+  logger
+      .addInfo("Using SingleParticlePlasmaALD model "
+               "(hardcoded inhibitor, no degradation).")
+      .print();
 
-    model = ps::SmartPointer<ps::gpu::SingleParticleALD<NumericType, D>>::New(
-        params.get("stickingProbability"), gpc, params.get("timeStep"),
-        params.get("evFlux"), params.get("inFlux"), params.get("s0"), gasMFP);
-  } else {
-    logger.addInfo("Using SingleParticleALD plasma GPU model.").print();
-    modelName = "SingleParticleALD_Plasma";
-
-    using ValueMap = ps::MaterialValueMap<NumericType>;
-    const auto sticking = params.get("stickingProbability");
-    model =
-        ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
-            ValueMap::fromDefault(sticking),
-            params.get("recombinationProbability"),
-            ValueMap::fromDefault(gpc), params.get("timeStep"),
-            params.get("evFlux"), params.get("inFlux"),
-            ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
-  }
+  using ValueMap = ps::MaterialValueMap<NumericType>;
+  const auto sticking = params.get("stickingProbability");
+#ifdef VIENNACORE_COMPILE_GPU
+  auto model =
+      ps::SmartPointer<ps::gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
+          ValueMap::fromDefault(sticking),
+          params.get("recombinationProbability"), ValueMap::fromDefault(gpc),
+          params.get("timeStep"), params.get("evFlux"), params.get("inFlux"),
+          ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
 #else
-  ps::SmartPointer<ps::ProcessModelBase<NumericType, D>> model;
-  if (!params.m.count("recombinationProbability") ||
-      !params.get("recombinationProbability")) {
-    logger.addInfo("Using SingleParticleALD thermal CPU model.").print();
-    modelName = "SingleParticleALD_Thermal";
-
-    model = ps::SmartPointer<ps::SingleParticleALD<NumericType, D>>::New(
-        params.get("stickingProbability"), gpc, params.get("timeStep"),
-        params.get("evFlux"), params.get("inFlux"), params.get("s0"), gasMFP);
-  } else {
-    logger.addInfo("Using SingleParticleALD plasma CPU model.").print();
-    modelName = "SingleParticleALD_Plasma";
-
-    using ValueMap = ps::MaterialValueMap<NumericType>;
-    const auto sticking = params.get("stickingProbability");
-    model = ps::SmartPointer<ps::SingleParticlePlasmaALD<NumericType, D>>::New(
-        ValueMap::fromDefault(sticking),
-        params.get("recombinationProbability"),
-        ValueMap::fromDefault(gpc), params.get("timeStep"),
-        params.get("evFlux"), params.get("inFlux"),
-        ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
-  }
+  auto model =
+      ps::SmartPointer<ps::SingleParticlePlasmaALD<NumericType, D>>::New(
+          ValueMap::fromDefault(sticking),
+          params.get("recombinationProbability"), ValueMap::fromDefault(gpc),
+          params.get("timeStep"), params.get("evFlux"), params.get("inFlux"),
+          ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
 #endif
+
+  // Hardcoded uniform inhibitor coverage seeded on every surface point of the
+  // trench. The disk-mesh point count must match what the ALP strategy will
+  // see at apply() time, so build it against the final geometry.
+  auto diskMesh = ps::SmartPointer<viennals::Mesh<NumericType>>::New();
+  ps::ToDiskMesh<NumericType, D>(domain, diskMesh).apply();
+  const auto numPoints = diskMesh->getNodes().size();
+  const auto inhibitorCoverage = params.get("inhibitorCoverage");
+  std::vector<NumericType> inhibitor(numPoints, inhibitorCoverage);
+  model->setInhibitor(inhibitor);
+  logger
+      .addInfo("Seeded hardcoded inhibitor = " +
+               std::to_string(inhibitorCoverage) + " on " +
+               std::to_string(numPoints) + " surface points.")
+      .print();
 
   domain->saveVolumeMesh(modelName + "_initial");
 
@@ -137,7 +128,7 @@ int main(int argc, char **argv) {
 
   ps::Logger::getInstance().addInfo("Running Process.").print();
 
-#ifdef USE_GPU
+#ifdef VIENNACORE_COMPILE_GPU
   ps::Process<NumericType, D> ALP(domain, model);
   ALP.setParameters(rayParams);
   ALP.setParameters(advParams);

@@ -9,6 +9,7 @@ baseHeight = 0.     # um
 maskHeight = 0.1    # um
 trenchWidth = 0.1   # um
 trenchDepth = 2.5   # um
+trenchTaperAngle = 0.   # degrees
 
 # Cycles
 pulseTime = 0.5
@@ -16,8 +17,7 @@ purgeTime = 0.0
 timeStep=0.006
 growthPerCycle = 0.000112
 numPulses = 1
-numCycles=1
-totalCycles=10
+numCycles = 10
 
 # Reactor and gas 
 pressure = 0.1 # torr
@@ -28,8 +28,14 @@ mass = 28.02
 # Atomistic
 inFlux = 2e6 # 1e19
 stickingProbability = 1e-4
+recombinationProbability = 0.0
 evFlux = 0 # 6.5 # 1e19
 s0 = 3.36
+
+# Hardcoded inhibitor: uniform coverage seeded on every surface point.
+# Degradation is intentionally disabled (no JMAK params are set), so
+# theta_inh holds at this value across all cycles.
+inhibitorCoverage = 1.0
 
 # Simulation
 numRaysPerPoint = 800
