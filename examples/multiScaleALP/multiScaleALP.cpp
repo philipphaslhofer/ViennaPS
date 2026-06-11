@@ -37,7 +37,13 @@ int main(int argc, char **argv) {
   omp_set_num_threads(1);
 #endif
 
-  ps::Logger::getInstance().addIntermediate("Initializing domain.").print();
+  if (ps::Logger::hasIntermediate()) {
+    ps::Logger::getInstance()
+        .addInfo("Running with " + std::to_string(omp_get_max_threads()) +
+                         " threads.")
+        .print();
+    ps::Logger::getInstance().addInfo("Initializing domain.").print();
+  }
 
   auto domain = ps::SmartPointer<ps::Domain<NumericType, D>>::New(
       params.get("gridDelta"), params.get("diameter"), params.get("baseHeight"),
@@ -128,7 +134,11 @@ int main(int argc, char **argv) {
       1e-18 * ps::constants::torrToPascal(params.get("etchantPressure")) /
       (ps::constants::kB * ps::constants::eV * temperatureK);
 
-  ps::Logger::getInstance().addIntermediate("Initializing model.").print();
+  if (ps::Logger::hasIntermediate()) {
+    ps::Logger::getInstance()
+        .addInfo("Initializing model with parameters:")
+        .print();
+  }
 
   if (ps::Logger::getLogLevel() >= 3) {
     using InfoT = std::tuple<std::string, NumericType, std::string>;
@@ -193,8 +203,9 @@ int main(int argc, char **argv) {
   alpParams.numPulses = params.get<unsigned>("numPulses");
   alpParams.numCycles = params.get<unsigned>("numCycles");
 
-  ps::Logger::getInstance().addIntermediate("Running Process.").print();
-
+  if (ps::Logger::hasIntermediate()) {
+    ps::Logger::getInstance().addInfo("Running Process.").print();
+  }
 #ifdef VIENNACORE_COMPILE_GPU
   ps::Process<NumericType, D> ALP(domain, model);
   ALP.setParameters(rayParams);
