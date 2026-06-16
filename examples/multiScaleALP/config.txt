@@ -6,6 +6,12 @@ gridDelta = 0.016   # um
 diameter = 0.5       # um
 baseHeight = 0.     # um
 
+## Material
+maskMaterial = default
+substrate = SiO2
+substrateDensity = 2.21 # g/cm^3
+substrateMW = 60.08 # g/mol
+
 ## Trench
 maskHeight = 0.1    # um
 trenchWidth = 0.1   # um
@@ -47,17 +53,19 @@ directRateSiO2 = 1e5        # volatile etch rate
 directRateSiNx = 1e3
 
 # Atomistic
-etchantSticking = 0.01  # HF
-neutralSticking = 0.03  # NH3
+etchantSticking = 0.05  # HF
+neutralSticking = 0.1  # NH3
 evFluxSiO2 = 0
 evFluxSiNx = 0
 
 # Interface
 etchantD0 = 3.3e9           # um2/s HF diffusion through and reaaction at modified layer
 neutralD0 = 3.3e9           # um2/s NH3 diffusion through and reaction at modified layer
-critHeight = 3e-3           # height of modified layer to be classified as "fully covered/closed" um
-delta = 1.0e-3              # width of activation function
+critHeight = 2e-3           # height of modified layer to be classified as "fully covered/closed" um
+delta = 0.8e-3              # width of activation function
 activationEnergy = 0.5      # activation energy for diffusion eV
+AFSDensity = 2.01           # g/cm^3
+AFSMW = 178.15              # g/mol
 
 # Simulation
 numRaysPerPoint = 2000

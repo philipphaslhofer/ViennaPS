@@ -63,7 +63,6 @@ public:
     }
 
     std::vector<NumericType> zero(numPoints, 0.);
-    surfaceData->insertNextScalarData(zero, "Coverage");
     surfaceData->insertNextScalarData(zero, "Thickness");
     surfaceData->insertNextScalarData(zero, "totalRate");
     surfaceData->insertNextScalarData(zero, "concentrationHF");
@@ -87,7 +86,10 @@ public:
            "HF_Flux size mismatch");
 
     // surface properties
-    auto coverage = surfaceData->getScalarData("Coverage");
+    // Coverage lives in `coverages` (not `surfaceData`): this is the array the
+    // ray tracer reads as global data, so the (1 - phi) sticking term in the
+    // particles sees the updated value each sub-step.
+    auto coverage = coverages->getScalarData("Coverage");
     auto thickness = surfaceData->getScalarData("Thickness");
     // concentrations
     auto concentrationHF = surfaceData->getScalarData("concentrationHF");

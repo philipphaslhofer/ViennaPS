@@ -245,8 +245,8 @@ private:
       // We don't move the coverages during the advection step, because they
       // are re-initialized each cycle
 
-      // print intermediate output
-      if (Logger::hasIntermediate()) {
+      // print intermediate info output
+      if (Logger::hasInfo()) {
         auto surfaceModel = context.model->getSurfaceModel();
         context.diskMesh->getCellData().insertNextScalarData(*velocities,
                                                              "velocities");
