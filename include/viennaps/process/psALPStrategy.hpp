@@ -227,7 +227,7 @@ private:
         /// TODO: Implement purge step
       }
 
-      // Calculate velocities in model
+      // // Calculate velocities in model
       auto fluxes = SmartPointer<viennals::PointData<NumericType>>::New();
       PROCESS_CHECK(fluxEngine_->calculateFluxes(context, fluxes));
 

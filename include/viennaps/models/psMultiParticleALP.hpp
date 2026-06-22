@@ -33,15 +33,15 @@ class MultiParticleALPSurfaceModel : public SurfaceModel<NumericType> {
   const NumericType delta_ = 3.3e-3; // delta for activation function
 
 public:
-  MultiParticleALPSurfaceModel(NumericType dt, NumericType neutralConc,
-                               NumericType etchantConc,
+  MultiParticleALPSurfaceModel(NumericType dt, NumericType etchantConc, 
+                               NumericType neutralConc,
                                std::vector<NumericType> factors,
                                std::vector<NumericType> weights,
                                std::vector<NumericType> surfaceRates,
                                std::vector<NumericType> directRates,
                                std::vector<NumericType> evFlux,
                                NumericType criticalHeight, NumericType delta)
-      : dt_(dt), HFConc_(neutralConc), NH3Conc_(etchantConc), D_(factors),
+      : dt_(dt), HFConc_(etchantConc), NH3Conc_(neutralConc), D_(factors),
         weightDensity_(weights), surfaceRates_(surfaceRates),
         directEtchRates_(directRates), evFlux_(evFlux),
         criticalHeight_(criticalHeight), delta_(delta) {}
@@ -310,8 +310,8 @@ public:
           etchantSticking, // etchant particle sticking probability
       const NumericType
           coverageTimeStep, // time step for solving the coverage equation
-      const NumericType neutralConcentration, // incoming neutral concentration
       const NumericType etchantConcentration, // incoming etchant concentration
+      const NumericType neutralConcentration, // incoming neutral concentration
 
       const std::vector<NumericType> dFactors, // D0 factor  for diffusion
                                                // through surface modified layer
@@ -336,7 +336,7 @@ public:
     // surface model
     auto surfModel =
         SmartPointer<impl::MultiParticleALPSurfaceModel<NumericType>>::New(
-            coverageTimeStep, neutralConcentration, etchantConcentration,
+            coverageTimeStep, etchantConcentration, neutralConcentration,
             dFactors, weights, surfaceRates, directEtchRates, evFlux,
             criticalHeight, delta);
     // velocity field
@@ -379,8 +379,8 @@ public:
           etchantSticking, // etchant particle sticking probability
       const NumericType
           coverageTimeStep, // time step for solving the coverage equation
-      const NumericType neutralConcentration, // incoming neutral concentration
       const NumericType etchantConcentration, // incoming etchant concentration
+      const NumericType neutralConcentration, // incoming neutral concentration
 
       const std::vector<NumericType> dFactors, // D0 factor  for diffusion
                                                // through surface modified layer
@@ -421,7 +421,7 @@ public:
     // surface model
     auto surfModel =
         SmartPointer<impl::MultiParticleALPSurfaceModel<NumericType>>::New(
-            coverageTimeStep, neutralConcentration, etchantConcentration,
+            coverageTimeStep, etchantConcentration, neutralConcentration,
             dFactors, weights, surfaceRates, directEtchRates, evFlux,
             criticalHeight, delta);
 
