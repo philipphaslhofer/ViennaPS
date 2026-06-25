@@ -135,7 +135,7 @@ int main(int argc, char **argv) {
   alpParams.numPulses = params.get<unsigned>("numPulses");
   alpParams.numCycles = params.get<unsigned>("numCycles");
 
-  ps::Logger::getInstance().addIntermediate("Running Process.").print();
+  ps::Logger::getInstance().addInfo("Running Process.").print();
 
 #ifdef VIENNACORE_COMPILE_GPU
   ps::Process<NumericType, D> ALP(domain, model);

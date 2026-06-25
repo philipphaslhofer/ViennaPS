@@ -114,8 +114,13 @@ public:
       }
 
       // calculate concentrations at interface
-      concentrationHF->at(i) = HF_Flux->at(i) * HFConc_;
-      concentrationNH3->at(i) = NH3_Flux->at(i) * NH3Conc_;
+      // Floor away from 0 so the resistance denominators below stay finite
+      // where the flux vanishes (deep/shadowed points) or smoothing produces
+      // tiny negative values. The physical limit there is zero salt growth and
+      // zero direct etch, which max(.., eps) reproduces without inf/blow-up.
+      constexpr NumericType eps = std::numeric_limits<NumericType>::epsilon();
+      concentrationHF->at(i) = std::max(HF_Flux->at(i) * HFConc_, eps);
+      concentrationNH3->at(i) = std::max(NH3_Flux->at(i) * NH3Conc_, eps);
 
       // calculate rates
       if (MaterialMap::isMaterial(materialIds[i], Material::SiO2)) {
