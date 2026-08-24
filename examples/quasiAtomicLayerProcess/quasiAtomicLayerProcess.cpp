@@ -2,7 +2,7 @@
 #include <geometries/psMakePlane.hpp>
 #include <geometries/psMakeStack.hpp>
 #include <geometries/psMakeTrench.hpp>
-#include <models/psMultiParticleALP.hpp>
+#include <models/psQuasiAtomicLayerProcess.hpp>
 #include <process/psProcess.hpp>
 #include <psConstants.hpp>
 #include <psDomain.hpp>
@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  domain->saveVolumeMesh("MultiParticleALP_initial");
+  domain->saveVolumeMesh("QuasiAtomicLayerProcess_initial");
   domain->duplicateTopLevelSet(ps::Material::SiO2);
 
   // temperature in K and Arrhenius factor for surface diffusion
@@ -172,14 +172,16 @@ int main(int argc, char **argv) {
 
 // m_NH3/m_HF = 0.8515
 #ifdef VIENNACORE_COMPILE_GPU
-  auto model = ps::SmartPointer<ps::gpu::MultiParticleALP<NumericType, D>>::New(
+  auto model =
+      ps::SmartPointer<ps::gpu::QuasiAtomicLayerProcess<NumericType, D>>::New(
       params.get("neutralSticking"), params.get("etchantSticking"),
       params.get("timeStep"),neutralConcentration,
       etchantConcentration, diffusionFactors, weightDensity, meanFreePaths,
       surfaceRates, directEtchRates, evFlux, params.get("critHeight"),
       params.get("delta"));
 #else
-  auto model = ps::SmartPointer<ps::MultiParticleALP<NumericType, D>>::New(
+  auto model =
+      ps::SmartPointer<ps::QuasiAtomicLayerProcess<NumericType, D>>::New(
       params.get("neutralSticking"), params.get("etchantSticking"),
       params.get("timeStep"), neutralConcentration,
       etchantConcentration, diffusionFactors, weightDensity, meanFreePaths,
@@ -224,7 +226,7 @@ int main(int argc, char **argv) {
   ps::MeasureProfile<NumericType, D>(domain, 0.)
       .save(params.get<std::string>("outputFile"));
 
-  domain->saveVolumeMesh("MultiParticleALP_final");
+  domain->saveVolumeMesh("QuasiAtomicLayerProcess_final");
 
   return 0;
 }

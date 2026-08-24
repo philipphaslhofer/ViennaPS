@@ -13,8 +13,8 @@ extern "C" __constant__ viennaray::gpu::LaunchParams launchParams;
 //
 
 __forceinline__ __device__ void
-multiParticleALPReflection(const void *sbtData,
-                           viennaray::gpu::PerRayData *prd) {
+quasiAtomicLayerProcessReflection(const void *sbtData,
+                                 viennaray::gpu::PerRayData *prd) {
   const viennaray::gpu::HitSBTDataBase *baseData =
       reinterpret_cast<const viennaray::gpu::HitSBTDataBase *>(sbtData);
   float *data = (float *)(baseData->cellData);
@@ -27,8 +27,8 @@ multiParticleALPReflection(const void *sbtData,
 }
 
 __forceinline__ __device__ void
-multiParticleALPCollision(const void *sbtData,
-                           viennaray::gpu::PerRayData *prd) {
+quasiAtomicLayerProcessCollision(const void *sbtData,
+                                 viennaray::gpu::PerRayData *prd) {
   for (int i = 0; i < prd->ISCount; ++i) {
     atomicAdd(&launchParams
                    .resultBuffer[viennaray::gpu::getIdxOffset(0, launchParams) +

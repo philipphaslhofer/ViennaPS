@@ -9,7 +9,7 @@ using namespace viennacore;
 namespace impl {
 
 template <typename NumericType>
-class MultiParticleALPSurfaceModel : public SurfaceModel<NumericType> {
+class QuasiAtomicLayerProcessSurfaceModel : public SurfaceModel<NumericType> {
   using SurfaceModel<NumericType>::coverages;
   using SurfaceModel<NumericType>::surfaceData;
 
@@ -33,7 +33,7 @@ class MultiParticleALPSurfaceModel : public SurfaceModel<NumericType> {
   const NumericType delta_ = 3.3e-3; // delta for activation function
 
 public:
-  MultiParticleALPSurfaceModel(NumericType dt, NumericType etchantConc, 
+  QuasiAtomicLayerProcessSurfaceModel(NumericType dt, NumericType etchantConc, 
                                NumericType neutralConc,
                                std::vector<NumericType> factors,
                                std::vector<NumericType> weights,
@@ -206,14 +206,15 @@ public:
 };
 
 template <typename NumericType, int D>
-class MultiParticleALPEtchant
-    : public viennaray::Particle<MultiParticleALPEtchant<NumericType, D>,
+class QuasiAtomicLayerProcessEtchant
+    : public viennaray::Particle<QuasiAtomicLayerProcessEtchant<NumericType, D>,
                                  NumericType> {
   const NumericType beta;
   const NumericType lambda;
 
 public:
-  MultiParticleALPEtchant(const NumericType sticking, const NumericType gasMFP)
+  QuasiAtomicLayerProcessEtchant(const NumericType sticking,
+                                 const NumericType gasMFP)
       : beta(sticking), lambda(gasMFP) {}
 
   void surfaceCollision(NumericType rayWeight, const Vec3D<NumericType> &rayDir,
@@ -256,14 +257,15 @@ public:
 };
 
 template <typename NumericType, int D>
-class MultiParticleALPNeutral
-    : public viennaray::Particle<MultiParticleALPNeutral<NumericType, D>,
+class QuasiAtomicLayerProcessNeutral
+    : public viennaray::Particle<QuasiAtomicLayerProcessNeutral<NumericType, D>,
                                  NumericType> {
   const NumericType beta;
   const NumericType lambda;
 
 public:
-  MultiParticleALPNeutral(const NumericType sticking, const NumericType gasMFP)
+  QuasiAtomicLayerProcessNeutral(const NumericType sticking,
+                                 const NumericType gasMFP)
       : beta(sticking), lambda(gasMFP) {}
 
   void surfaceCollision(NumericType rayWeight, const Vec3D<NumericType> &rayDir,
@@ -306,9 +308,9 @@ public:
 } // namespace impl
 
 template <typename NumericType, int D>
-class MultiParticleALP : public ProcessModelCPU<NumericType, D> {
+class QuasiAtomicLayerProcess : public ProcessModelCPU<NumericType, D> {
 public:
-  MultiParticleALP(
+  QuasiAtomicLayerProcess(
       const NumericType
           neutralSticking, // neutral particle sticking probability
       const NumericType
@@ -331,19 +333,19 @@ public:
       const NumericType delta) {        // delta for activation function
 
     auto etchant =
-        std::make_unique<impl::MultiParticleALPEtchant<NumericType, D>>(
+        std::make_unique<impl::QuasiAtomicLayerProcessEtchant<NumericType, D>>(
             etchantSticking, meanFreePath[0]);
 
     auto neutral =
-        std::make_unique<impl::MultiParticleALPNeutral<NumericType, D>>(
+        std::make_unique<impl::QuasiAtomicLayerProcessNeutral<NumericType, D>>(
             neutralSticking, meanFreePath[1]);
 
     // surface model
-    auto surfModel =
-        SmartPointer<impl::MultiParticleALPSurfaceModel<NumericType>>::New(
-            coverageTimeStep, etchantConcentration, neutralConcentration,
-            dFactors, weights, surfaceRates, directEtchRates, evFlux,
-            criticalHeight, delta);
+    auto surfModel = SmartPointer<
+        impl::QuasiAtomicLayerProcessSurfaceModel<NumericType>>::New(
+        coverageTimeStep, etchantConcentration, neutralConcentration,
+        dFactors, weights, surfaceRates, directEtchRates, evFlux,
+        criticalHeight, delta);
     // velocity field
     auto velField = SmartPointer<DefaultVelocityField<NumericType, D>>::New();
 
@@ -351,7 +353,7 @@ public:
     this->setVelocityField(velField);
     this->insertNextParticleType(neutral);
     this->insertNextParticleType(etchant);
-    this->setProcessName("MultiParticleALP");
+    this->setProcessName("QuasiAtomicLayerProcess");
     this->isALP = true;
     this->hasGPU = true;
 
@@ -375,9 +377,9 @@ public:
 #ifdef VIENNACORE_COMPILE_GPU
 namespace gpu {
 template <typename NumericType, int D>
-class MultiParticleALP : public ProcessModelGPU<NumericType, D> {
+class QuasiAtomicLayerProcess : public ProcessModelGPU<NumericType, D> {
 public:
-  MultiParticleALP(
+  QuasiAtomicLayerProcess(
       const NumericType
           neutralSticking, // neutral particle sticking probability
       const NumericType
@@ -401,34 +403,35 @@ public:
 
     // particle types
     viennaray::gpu::Particle<NumericType> etchant;
-    etchant.name = "MultiParticleALPEtchant";
+    etchant.name = "QuasiAtomicLayerProcessEtchant";
     etchant.sticking = etchantSticking;
     etchant.dataLabels.push_back("etchantFlux");
 
     viennaray::gpu::Particle<NumericType> neutral;
-    neutral.name = "MultiParticleALPNeutral";
+    neutral.name = "QuasiAtomicLayerProcessNeutral";
     neutral.sticking = neutralSticking;
     neutral.dataLabels.push_back("neutralFlux");
 
     std::unordered_map<std::string, unsigned> pMap = {
-        {"MultiParticleALPEtchant", 0}, {"MultiParticleALPNeutral", 1}};
+        {"QuasiAtomicLayerProcessEtchant", 0},
+        {"QuasiAtomicLayerProcessNeutral", 1}};
     std::vector<viennaray::gpu::CallableConfig> cMap = {
         {0, viennaray::gpu::CallableSlot::COLLISION,
-         "__direct_callable__multiParticleALPCollision"},
+         "__direct_callable__quasiAtomicLayerProcessCollision"},
         {0, viennaray::gpu::CallableSlot::REFLECTION,
-         "__direct_callable__multiParticleALPReflection"},
+         "__direct_callable__quasiAtomicLayerProcessReflection"},
         {1, viennaray::gpu::CallableSlot::COLLISION,
-         "__direct_callable__multiParticleALPCollision"},
+         "__direct_callable__quasiAtomicLayerProcessCollision"},
         {1, viennaray::gpu::CallableSlot::REFLECTION,
-         "__direct_callable__multiParticleALPReflection"}};
+         "__direct_callable__quasiAtomicLayerProcessReflection"}};
     this->setParticleCallableMap(pMap, cMap);
 
     // surface model
-    auto surfModel =
-        SmartPointer<impl::MultiParticleALPSurfaceModel<NumericType>>::New(
-            coverageTimeStep, etchantConcentration, neutralConcentration,
-            dFactors, weights, surfaceRates, directEtchRates, evFlux,
-            criticalHeight, delta);
+    auto surfModel = SmartPointer<
+        impl::QuasiAtomicLayerProcessSurfaceModel<NumericType>>::New(
+        coverageTimeStep, etchantConcentration, neutralConcentration,
+        dFactors, weights, surfaceRates, directEtchRates, evFlux,
+        criticalHeight, delta);
 
     // velocity field
     auto velField = SmartPointer<DefaultVelocityField<NumericType, D>>::New();
@@ -437,7 +440,7 @@ public:
     this->setVelocityField(velField);
     this->insertNextParticleType(etchant);
     this->insertNextParticleType(neutral);
-    this->setProcessName("MultiParticleALP");
+    this->setProcessName("QuasiAtomicLayerProcess");
     this->isALP = true;
     this->hasGPU = true;
 

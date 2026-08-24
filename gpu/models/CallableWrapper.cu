@@ -7,7 +7,7 @@
 #include "SingleParticle.cuh"
 #include "SingleParticleALP.cuh"
 #include "TEOSPECVD.cuh"
-#include "MultiParticleALP.cuh"
+#include "QuasiAtomicLayerProcess.cuh"
 
 //
 // --- Direct Callables wrapper
@@ -161,17 +161,17 @@ __direct_callable__TEOSPECVDIonReflection(const void *sbtData,
 }
 
 //
-// --- MultiParticleALP pipeline
+// --- QuasiAtomicLayerProcess pipeline
 //
 
 extern "C" __device__ void
-__direct_callable__multiParticleALPCollision(const void *sbtData,
-                                    viennaray::gpu::PerRayData *prd) {
-  multiParticleALPCollision(sbtData, prd);
+__direct_callable__quasiAtomicLayerProcessCollision(
+    const void *sbtData, viennaray::gpu::PerRayData *prd) {
+  quasiAtomicLayerProcessCollision(sbtData, prd);
 }
 
 extern "C" __device__ void
-__direct_callable__multiParticleALPReflection(const void *sbtData,
-                                    viennaray::gpu::PerRayData *prd) {
-  multiParticleALPReflection(sbtData, prd);
+__direct_callable__quasiAtomicLayerProcessReflection(
+    const void *sbtData, viennaray::gpu::PerRayData *prd) {
+  quasiAtomicLayerProcessReflection(sbtData, prd);
 }

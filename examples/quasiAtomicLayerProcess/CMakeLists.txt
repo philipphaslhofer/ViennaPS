@@ -1,4 +1,4 @@
-project(multiScaleALP LANGUAGES CXX)
+project(quasiAtomicLayerProcess LANGUAGES CXX)
 
 viennaps_add_example(${PROJECT_NAME} "${PROJECT_NAME}.cpp")
 # target_link_libraries(${PROJECT_NAME} PRIVATE ViennaPS)

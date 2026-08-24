@@ -1,16 +1,16 @@
-# MultiScaleALP — Current Behaviour
+# QuasiAtomicLayerProcess — Current Behaviour
 
-This note documents how the `multiScaleALP` example and the `MultiParticleALP` model
-(`include/viennaps/models/psMultiParticleALP.hpp`) currently behave: how flux is normalized,
-how the two particles are used, the role and pitfalls of the concentration term, and the
-numerical guard protecting it.
+This note documents how the `quasiAtomicLayerProcess` example and the
+`QuasiAtomicLayerProcess` model (`include/viennaps/models/psQuasiAtomicLayerProcess.hpp`) currently behave: how
+flux is normalized, how the two particles are used, the role and pitfalls of the
+concentration term, and the numerical guard protecting it.
 
 ## Two particles, one shared source
 
 The model traces two diffuse particle types:
 
-- `MultiParticleALPNeutral` → writes the flux field `neutralFlux` (NH3)
-- `MultiParticleALPEtchant` → writes the flux field `etchantFlux` (HF)
+- `QuasiAtomicLayerProcessNeutral` → writes the flux field `neutralFlux` (NH3)
+- `QuasiAtomicLayerProcessEtchant` → writes the flux field `etchantFlux` (HF)
 
 Each accumulates surviving ray weight per surface element on collision; reflection uses
 coverage-coupled sticking `S_eff = beta * (1 - phi)`, where `phi` is the salt coverage, with
@@ -136,7 +136,7 @@ tracing + a surface model + a moving boundary.
 What ViennaPS is: an open-source process-simulation library. Core idea: represent the surface as a
 **level set**, compute species **flux by ray tracing**, convert flux to a **surface velocity** via
 a process/surface model, and **advect** the surface. CPU and GPU back-ends. Position this example
-(`multiScaleALP`) as one process model on top of that engine.
+(`quasiAtomicLayerProcess`) as one process model on top of that engine.
 
 **Slide 6 — The Process Loop (the big picture).**
 A single diagram of the per-pulse/per-cycle loop:

@@ -171,7 +171,7 @@ set" flag had existed on the CPU side it would have been erased in the clone.
 
 Everything above lived inside `SingleParticlePlasmaALDSurfaceModel`. The other
 two ALD-family models — `impl::SingleParticleALDSurfaceModel` and
-`impl::MultiParticleALPSurfaceModel` — have identical
+`impl::QuasiAtomicLayerProcessSurfaceModel` — have identical
 `initializeCoverages`/`initializeSurfaceData` shapes and could host an
 inhibitor unchanged, but would have had to copy ~90 lines to do it. The six
 public setters were already duplicated across the CPU and GPU wrappers of this
@@ -675,9 +675,9 @@ place — `calculateVelocities` — and is absent from the coverage balance
 entirely. A negative value therefore produces a self-limiting *removal* driven
 by the same saturating coverage that drives self-limiting growth; nothing else
 in the model changes. The negative-velocity path through `ALPStrategy` is
-already exercised in production by `MultiParticleALP`
-(`psMultiParticleALP.hpp:198-199`), which returns negative displacements as its
-normal mode.
+already exercised in production by `QuasiAtomicLayerProcess`
+(`psQuasiAtomicLayerProcess.hpp:196-199`), which returns negative
+displacements as its normal mode.
 
 The model, its file and its process name are therefore `...ALP`, and the
 wording throughout speaks of surface displacement rather than deposition.
