@@ -97,7 +97,7 @@ private:
     meshGenerator_.setTranslator(translator_);
     meshGenerator_.apply();
     context.model->getSurfaceModel()->initializeSurfaceData(
-        context.diskMesh->nodes.size());
+        context.diskMesh->nodes.size(), context.diskMesh->getNodes());
 
     // Initialize translation field. Converts points ids from level set points
     // to surface points
@@ -174,7 +174,7 @@ private:
       // accordingly; cycle-unaware models override as no-op.
       context.model->getSurfaceModel()->advanceCycle(numCycles);
       context.model->getSurfaceModel()->initializeSurfaceData(
-          context.diskMesh->nodes.size());
+          context.diskMesh->nodes.size(), context.diskMesh->getNodes());
 
       double time = 0.;
       unsigned pulseIteration = 0;

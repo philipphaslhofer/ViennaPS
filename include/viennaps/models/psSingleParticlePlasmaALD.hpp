@@ -1,10 +1,9 @@
 #pragma once
 
 #include "../process/psProcessModel.hpp"
+#include "../process/psInhibitorField.hpp"
 #include "../materials/psMaterialMap.hpp"
 #include "../materials/psMaterialValueMap.hpp"
-
-#include <unordered_map>
 
 namespace viennaps {
 
@@ -26,13 +25,7 @@ class SingleParticlePlasmaALDSurfaceModel : public SurfaceModel<NumericType> {
   const MaterialValueMap<NumericType> sticking_;
   const NumericType recombination_;
 
-  std::vector<NumericType> persistentInhibitor_;
-  NumericType K_default_ = NumericType(0); // JMAK rate constant (fallback)
-  NumericType n0_        = NumericType(0); // nucleation-delay offset (cycles)
-  NumericType mExp_      = NumericType(2); // Avrami exponent
-  std::unordered_map<Material, NumericType> kByMaterial_; // per-material K override
-  unsigned currentCycle_       = 0;       // advanced by ALPStrategy::advanceCycle
-  bool inhibitorNeedsRefresh_ = false;    // recompute damped channel next updateCoverages
+  InhibitorField<NumericType> inhibitor_;
 
 public:
   SingleParticlePlasmaALDSurfaceModel(NumericType dt,
@@ -46,29 +39,13 @@ public:
 
   void setTimeStep(NumericType dt) override { dt_ = dt; }
 
-  void advanceCycle(unsigned step = 1) override { currentCycle_ += step; }
-
-  void setK(NumericType K) { K_default_ = K; }
-  void setJMAKParams(NumericType K, NumericType n0, NumericType m) {
-    K_default_ = K;
-    n0_ = n0;
-    mExp_ = m;
-  }
-  void setMaterialK(Material m, NumericType K) { kByMaterial_[m] = K; }
-  void clearMaterialK() { kByMaterial_.clear(); }
-  void resetInhibitor() { currentCycle_ = 0; }
-
-  NumericType getJMAKK() const { return K_default_; }
-  NumericType getJMAKN0() const { return n0_; }
-  NumericType getJMAKM() const { return mExp_; }
-  unsigned getCurrentCycle() const { return currentCycle_; }
-  const std::unordered_map<Material, NumericType> &getMaterialK() const {
-    return kByMaterial_;
+  void advanceCycle(unsigned step = 1) override {
+    inhibitor_.advanceCycle(step);
   }
 
-  NumericType lookupK(NumericType matId) const {
-    auto it = kByMaterial_.find(MaterialMap::mapToMaterial(matId));
-    return it != kByMaterial_.end() ? it->second : K_default_;
+  InhibitorField<NumericType> &getInhibitorField() { return inhibitor_; }
+  const InhibitorField<NumericType> &getInhibitorField() const {
+    return inhibitor_;
   }
 
   void initializeCoverages(unsigned numPoints) override {
@@ -82,6 +59,12 @@ public:
   }
 
   void initializeSurfaceData(unsigned numPoints) override {
+    initializeSurfaceData(numPoints, {});
+  }
+
+  void initializeSurfaceData(
+      unsigned numPoints,
+      const std::vector<Vec3D<NumericType>> &coordinates) override {
     if (surfaceData == nullptr) {
       surfaceData = viennals::PointData<NumericType>::New();
     } else {
@@ -92,34 +75,9 @@ public:
     surfaceData->insertNextScalarData(zeros, "Recombination");
     surfaceData->insertNextScalarData(zeros, "Evaporation");
 
-    // Seed the Inhibitor channel with raw θ_inh⁰. The per-material JMAK
-    // damping is applied on the first updateCoverages() call of this pulse,
-    // when materialIds become available.
-    std::vector<NumericType> inh(numPoints, 0.);
-    if (!persistentInhibitor_.empty()) {
-      if (persistentInhibitor_.size() == numPoints) {
-        inh = persistentInhibitor_;
-      } else {
-        VIENNACORE_LOG_WARNING(
-            "PlasmaALD: persistent inhibitor size (" +
-            std::to_string(persistentInhibitor_.size()) +
-            ") does not match surface point count (" +
-            std::to_string(numPoints) +
-            "); ignoring and using zeros for this pulse.");
-      }
-    }
-    surfaceData->insertNextScalarData(inh, "Inhibitor");
-    inhibitorNeedsRefresh_ = !persistentInhibitor_.empty();
-  }
-
-  void setInhibitor(const std::vector<NumericType> &inhibitor) {
-    persistentInhibitor_ = inhibitor;
-  }
-
-  void clearInhibitor() { persistentInhibitor_.clear(); }
-
-  const std::vector<NumericType> &getInhibitor() const {
-    return persistentInhibitor_;
+    // Resamples the inhibitor onto the current mesh and appends the
+    // "Inhibitor" channel. No-op - and no channel - when none is set.
+    inhibitor_.seed(coordinates, surfaceData);
   }
 
   SmartPointer<std::vector<NumericType>>
@@ -150,44 +108,51 @@ public:
     auto adsorption = surfaceData->getScalarData("Adsorption");
     // auto recombination = surfaceData->getScalarData("Recombination");
     auto evaporation = surfaceData->getScalarData("Evaporation");
-    auto inhibitor = surfaceData->getScalarData("Inhibitor");
 
     assert(rates->getScalarData("ParticleFlux")->size() == numPoints &&
            "ParticleFlux size mismatch");
     assert(coverages->getScalarData("Coverage")->size() == numPoints &&
            "Coverage size mismatch");
 
-    // First updateCoverages of the pulse: apply per-material JMAK damping
-    //   θ_inh(r, n) = θ_inh⁰(r) · exp(-K(material) · max(n - n0, 0)^m)
-    // to the Inhibitor channel that initializeSurfaceData seeded with θ_inh⁰.
-    if (inhibitorNeedsRefresh_) {
-      const double age =
-          std::max(double(currentCycle_) - double(n0_), 0.0);
-      const double agePowM = std::pow(age, double(mExp_));
-      for (size_t i = 0; i < numPoints; ++i) {
-        const double Ki = double(lookupK(materialIds[i]));
-        inhibitor->at(i) = persistentInhibitor_[i] *
-                           NumericType(std::exp(-Ki * agePowM));
-      }
-      inhibitorNeedsRefresh_ = false;
-    }
+    // First updateCoverages of the pulse: apply the JMAK degradation to the
+    // seeded field. No-op unless degradation parameters were configured.
+    inhibitor_.refresh(materialIds, surfaceData);
 
     for (size_t i = 0; i < numPoints; ++i) {
       const auto mat = MaterialMap::mapToMaterial(materialIds[i]);
+      // Site balance on the adsorbed precursor. θ is the adsorbed density n
+      // expressed as a fraction of the TOTAL surface site density s0, so
+      // n = θ·s0 and the deposition rate below stays gpc·θ.
+      //
+      //   s0·dθ/dt = β·Γ·(free available sites)/s0 − k_ev·θ
+      //
+      // A site-blocking inhibitor acts by reducing the site density the
+      // precursor can reach,
+      //
+      //   s_eff = s0·(1 − θ_inh),
+      //
+      // and both inhibitor terms in this loop are consequences of that single
+      // statement: freeSiteFraction() returns (s_eff − n)/s0 and the ceiling
+      // below is s_eff/s0. With no inhibitor set s_eff = s0, the free fraction
+      // is the plain Langmuir (1 − θ), and this is exactly the uninhibited
+      // model.
+      //
+      // Note that s_eff does NOT replace s0 in the dt/s0 normalisation. That
+      // s0 converts an areal flux into a coverage fraction; it is not a site
+      // count. Scaling it would rescale time, filling coverage faster the more
+      // sites are blocked — backwards, because blocking reduces the site count
+      // and the molecules landing on available sites in equal measure and the
+      // two cancel. Evaporation likewise takes no inhibitor factor: k_ev·θ
+      // acts on the adsorbed population, which the reduced ceiling already
+      // suppresses.
       const auto ads = flux_ * particleFlux->at(i) * sticking_.get(mat) *
-                       (1 - coverage->at(i));
+                       inhibitor_.freeSiteFraction(i, coverage->at(i));
       const auto evap = ev_ * coverage->at(i);
 
       adsorption->at(i) = ads;
       evaporation->at(i) = evap;
 
-      // Inhibitor gates the source term per InhibitorASALD-CoverageModel §2:
-      //   dθ/dt = s0·β·Γ·(1-θ)·(1-θ_inh) − k_ev·θ
-      // Evaporation acts on already-adsorbed coverage
-      const NumericType gate = persistentInhibitor_.empty()
-                                   ? NumericType(1.0)
-                                   : (NumericType(1.0) - inhibitor->at(i));
-      coverage->at(i) += (ads * gate - evap) * dt_ / s0_.get(mat);
+      coverage->at(i) += (ads - evap) * dt_ / s0_.get(mat);
 
       if (coverage->at(i) < NumericType(0.0)) {
         VIENNACORE_LOG_INFO("PlasmaALD: Coverage underflow at point " +
@@ -196,7 +161,10 @@ public:
                             "), clamping to 0.");
         coverage->at(i) = NumericType(0.0);
       }
-      coverage->at(i) = std::min(coverage->at(i), NumericType(1.0));
+      // Physical ceiling: the adsorbed density cannot exceed the available
+      // site density, so θ_max = s_eff/s0 = 1 − θ_inh under site exclusion.
+      coverage->at(i) =
+          std::min(coverage->at(i), inhibitor_.coverageCeiling(i));
     }
   }
 };
@@ -334,20 +302,22 @@ public:
     surfModel_ = surfModel;
   }
 
-  void setInhibitor(const std::vector<NumericType> &inhibitor) {
-    surfModel_->setInhibitor(inhibitor);
+  /// Inhibitor coverage and its optional JMAK degradation. Leaving the
+  /// degradation parameters untouched keeps the field static.
+  InhibitorField<NumericType> &getInhibitorField() {
+    return surfModel_->getInhibitorField();
+  }
+  const InhibitorField<NumericType> &getInhibitorField() const {
+    return surfModel_->getInhibitorField();
   }
 
-  void clearInhibitor() { surfModel_->clearInhibitor(); }
-
-  void setJMAKParams(NumericType K, NumericType n0, NumericType m) {
-    surfModel_->setJMAKParams(K, n0, m);
+  std::unordered_map<std::string, std::vector<double>>
+  getProcessMetaData() const override {
+    auto metaData = this->processMetaData;
+    auto inhibitorData = surfModel_->getInhibitorField().toMetaData();
+    metaData.insert(inhibitorData.begin(), inhibitorData.end());
+    return metaData;
   }
-  void setMaterialK(Material m, NumericType K) {
-    surfModel_->setMaterialK(m, K);
-  }
-  void clearMaterialK() { surfModel_->clearMaterialK(); }
-  void resetInhibitor() { surfModel_->resetInhibitor(); }
 
 private:
   SmartPointer<::viennaps::impl::SingleParticlePlasmaALDSurfaceModel<
@@ -419,20 +389,22 @@ public:
     emitMap("materialSticking", sticking_);
   }
 
-  void setInhibitor(const std::vector<NumericType> &inhibitor) {
-    surfModel_->setInhibitor(inhibitor);
+  /// Inhibitor coverage and its optional JMAK degradation. Leaving the
+  /// degradation parameters untouched keeps the field static.
+  InhibitorField<NumericType> &getInhibitorField() {
+    return surfModel_->getInhibitorField();
+  }
+  const InhibitorField<NumericType> &getInhibitorField() const {
+    return surfModel_->getInhibitorField();
   }
 
-  void clearInhibitor() { surfModel_->clearInhibitor(); }
-
-  void setJMAKParams(NumericType K, NumericType n0, NumericType m) {
-    surfModel_->setJMAKParams(K, n0, m);
+  std::unordered_map<std::string, std::vector<double>>
+  getProcessMetaData() const override {
+    auto metaData = this->processMetaData;
+    auto inhibitorData = surfModel_->getInhibitorField().toMetaData();
+    metaData.insert(inhibitorData.begin(), inhibitorData.end());
+    return metaData;
   }
-  void setMaterialK(Material m, NumericType K) {
-    surfModel_->setMaterialK(m, K);
-  }
-  void clearMaterialK() { surfModel_->clearMaterialK(); }
-  void resetInhibitor() { surfModel_->resetInhibitor(); }
 
 #ifdef VIENNACORE_COMPILE_GPU
   SmartPointer<ProcessModelBase<NumericType, D>> getGPUModel() override {
@@ -440,12 +412,9 @@ public:
         SmartPointer<gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
             sticking_, recombinationProbability_, gpc_, coverageTimeStep_,
             evFlux_, inFlux_, s0_, gasMFP_, rayStickingProbability_);
-    if (!surfModel_->getInhibitor().empty())
-      model->setInhibitor(surfModel_->getInhibitor());
-    model->setJMAKParams(surfModel_->getJMAKK(), surfModel_->getJMAKN0(),
-                         surfModel_->getJMAKM());
-    for (const auto &[mat, K] : surfModel_->getMaterialK())
-      model->setMaterialK(mat, K);
+    // Copy the whole inhibitor field in one go - source values, KD-tree,
+    // degradation parameters and cycle counter alike.
+    model->getInhibitorField() = surfModel_->getInhibitorField();
     model->setProcessName(this->getProcessName().value());
     return model;
   }

@@ -65,8 +65,8 @@ int main(int argc, char **argv) {
   NumericType gpc = params.get("growthPerCycle");
 
   // Force the inhibitor-capable plasma model. JMAK degradation is left off:
-  // setJMAKParams is never called, so K stays 0 and the seeded inhibitor
-  // coverage holds constant across all cycles.
+  // the degradation parameters are never touched, so the field stays in static
+  // mode and the seeded coverage holds constant across all cycles.
   const std::string modelName = "SingleParticlePlasmaALD";
   logger
       .addInfo("Using SingleParticlePlasmaALD model "
@@ -91,19 +91,22 @@ int main(int argc, char **argv) {
           ValueMap::fromDefault(params.get("s0")), gasMFP, sticking);
 #endif
 
-  // Hardcoded uniform inhibitor coverage seeded on every surface point of the
-  // trench. The disk-mesh point count must match what the ALP strategy will
-  // see at apply() time, so build it against the final geometry.
+  // Uniform inhibitor coverage seeded on every surface point of the trench.
+  // The field is keyed by position, so this disk mesh only supplies
+  // coordinates - the ALP strategy resamples onto whatever mesh each pulse
+  // produces. Leaving the degradation parameters untouched keeps the field
+  // static across all cycles.
   auto diskMesh = ps::SmartPointer<viennals::Mesh<NumericType>>::New();
   ps::ToDiskMesh<NumericType, D>(domain, diskMesh).apply();
-  const auto numPoints = diskMesh->getNodes().size();
+  const auto &inhibitorCoords = diskMesh->getNodes();
   const auto inhibitorCoverage = params.get("inhibitorCoverage");
-  std::vector<NumericType> inhibitor(numPoints, inhibitorCoverage);
-  model->setInhibitor(inhibitor);
+  model->getInhibitorField().setField(
+      inhibitorCoords,
+      std::vector<NumericType>(inhibitorCoords.size(), inhibitorCoverage));
   logger
-      .addInfo("Seeded hardcoded inhibitor = " +
-               std::to_string(inhibitorCoverage) + " on " +
-               std::to_string(numPoints) + " surface points.")
+      .addInfo("Seeded inhibitor = " + std::to_string(inhibitorCoverage) +
+               " on " + std::to_string(inhibitorCoords.size()) +
+               " surface points.")
       .print();
 
   domain->saveVolumeMesh(modelName + "_initial");

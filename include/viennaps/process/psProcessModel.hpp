@@ -54,7 +54,13 @@ public:
   auto getGeometricModel() const { return geometricModel; }
   auto getVelocityField() const { return velocityField; }
   auto getProcessName() const { return processName; }
-  auto getProcessMetaData() const { return processMetaData; }
+  // Virtual so models with configuration that is only known after
+  // construction (e.g. an inhibitor field set by the user before
+  // apply()) can merge their own entries in.
+  virtual std::unordered_map<std::string, std::vector<double>>
+  getProcessMetaData() const {
+    return processMetaData;
+  }
   auto isALPModel() const { return isALP; }
   auto hasGPUModel() const { return hasGPU; }
 

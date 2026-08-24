@@ -28,6 +28,16 @@ public:
     // if no surface data get initialized here, they won't be used at all
   }
 
+  // Coordinate-aware variant, called by the process strategies. Models whose
+  // surface data is attached to positions rather than point indices (e.g. a
+  // field that must survive re-meshing between pulses) override this one; the
+  // default forwards to the count-only overload above.
+  virtual void
+  initializeSurfaceData(unsigned numGeometryPoints,
+                        const std::vector<Vec3D<NumericType>> &coordinates) {
+    initializeSurfaceData(numGeometryPoints);
+  }
+
   virtual void initializeProcessParameters() {
     // if no process parameters get initialized here, they won't be used at all
   }
@@ -37,8 +47,8 @@ public:
   // Called once by the ALP strategy at the start of each chemistry pulse,
   // before initializeSurfaceData. `step` is the number of ALD cycles
   // represented by this pulse (AtomicLayerProcessParameters::numCycles).
-  // Models that maintain cycle-discretised state (e.g. JMAK-degraded
-  // inhibitor coverage) override this.
+  // Models that carry cycle-discretised state override this; models that are
+  // cycle-unaware leave it as a no-op.
   virtual void advanceCycle(unsigned step = 1) {}
 
   virtual void
