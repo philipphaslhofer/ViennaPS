@@ -248,6 +248,41 @@ PYBIND11_MODULE(VIENNAPS_MODULE_NAME, module) {
       .def("setDefault", &MaterialValueMap<T>::setDefault, py::arg("value"))
       .def("clearAll", &MaterialValueMap<T>::clearAll);
 
+  // Inhibitor field
+  py::enum_<InhibitorMode>(module, "InhibitorMode")
+      .value("DISABLED", InhibitorMode::DISABLED)
+      .value("STATIC", InhibitorMode::STATIC)
+      .value("DEGRADING", InhibitorMode::DEGRADING);
+
+  py::enum_<InhibitorBlocking>(module, "InhibitorBlocking")
+      .value("SITE_EXCLUSION", InhibitorBlocking::SITE_EXCLUSION)
+      .value("STERIC", InhibitorBlocking::STERIC);
+
+  py::class_<InhibitorDegradationParameters<T>>(
+      module, "InhibitorDegradationParameters")
+      .def(py::init<>())
+      .def_readwrite("K", &InhibitorDegradationParameters<T>::K)
+      .def_readwrite("n0", &InhibitorDegradationParameters<T>::n0)
+      .def_readwrite("m", &InhibitorDegradationParameters<T>::m)
+      .def("isConfigured", &InhibitorDegradationParameters<T>::isConfigured);
+
+  py::class_<InhibitorField<T>>(module, "InhibitorField")
+      .def(py::init<>())
+      .def("setField", &InhibitorField<T>::setField, py::arg("coordinates"),
+           py::arg("values"))
+      .def("clearField", &InhibitorField<T>::clearField)
+      .def("hasField", &InhibitorField<T>::hasField)
+      // Touching the returned object is what flips the mode from STATIC to
+      // DEGRADING, so it must stay a reference into the owning field.
+      .def("degradation",
+           py::overload_cast<>(&InhibitorField<T>::degradation),
+           py::return_value_policy::reference_internal)
+      .def("setBlocking", &InhibitorField<T>::setBlocking, py::arg("blocking"))
+      .def("getBlocking", &InhibitorField<T>::getBlocking)
+      .def("mode", &InhibitorField<T>::mode)
+      .def("modeString", &InhibitorField<T>::modeString)
+      .def("logConfiguration", &InhibitorField<T>::logConfiguration);
+
   // ProcessParams
   py::class_<ProcessParams<T>, SmartPointer<ProcessParams<T>>>(module,
                                                                "ProcessParams")

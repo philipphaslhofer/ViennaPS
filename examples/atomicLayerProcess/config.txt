@@ -1,0 +1,67 @@
+# Single-particle atomic layer process in an AR 25 trench, with a
+# depth-graded, JMAK-degrading inhibitor.
+#
+# All length units in micrometers, time in seconds.
+
+# ---------------------------------------------------------------- Geometry
+gridDelta   = 0.005   # um - 20 cells across the 100 nm opening
+xExtent     = 0.4     # um
+
+## Trench: 100 nm opening, 2.5 um deep -> aspect ratio 25
+trenchWidth      = 0.1   # um
+trenchDepth      = 2.5   # um
+trenchTaperAngle = 0.    # degrees
+maskHeight       = 0.1   # um
+maskTaperAngle   = 0.    # degrees
+
+# ------------------------------------------------------------------ Cycles
+# Total cycles = numPulses * numCycles. The inhibitor's cycle counter
+# advances once per PULSE (by numCycles), so numPulses is what sets how
+# finely the JMAK decay is sampled across the run.
+numPulses         = 30
+numCycles         = 20
+pulseTime         = 0.5    # s
+purgeTime         = 0.0    # s
+coverageTimeStep  = 0.02   # s - 25 flux evaluations per pulse
+
+# Signed surface displacement per cycle. Positive grows the surface,
+# negative removes material; the coverage balance is identical either way.
+# The mask is pinned separately in the example source.
+growthPerCycle = 0.000112  # um/cycle
+
+# -------------------------------------------------------- Reactor and gas
+pressure          = 0.1    # torr
+temperature       = 220    # degrees C
+molecularDiameter = 2.75   # angstroms
+
+# ------------------------------------------------------------- Atomistics
+inFlux              = 2e6   # 1e19 um^-2 s^-1
+stickingProbability = 1e-3  # low, for deep penetration in an AR 25 feature
+evFlux              = 0
+s0                  = 3.36
+
+# Leave at 0 for the thermal regime; any non-zero value selects the plasma
+# regime (and is reported at construction).
+recombinationProbability = 0
+
+# ------------------------------------------------------------- Inhibitor
+# Linear ramp over the surface: 0 at the deepest point, rising to 1 within
+# the top `inhibitorTopPadding` fraction of the vertical extent. Strongest
+# where the precursor flux is most abundant.
+inhibitorTopPadding = 0.2
+
+# JMAK cycle-counted degradation:
+#   theta_inh(n) = theta_inh_0 * exp(-jmakK * max(n - jmakN0, 0)^jmakM)
+# Set jmakK = 0 to leave the field static - the mechanism detects that on
+# its own and skips degradation entirely.
+# With the constants below, theta_inh/theta_0 runs
+#   1.00 (cycle 0) -> 0.90 (200) -> 0.67 (300) -> 0.41 (400) -> 0.10 (580)
+jmakK  = 1e-5
+jmakN0 = 100   # nucleation-delay plateau, in cycles
+jmakM  = 2     # Avrami exponent (2 = 2D islands)
+
+# ------------------------------------------------------------- Simulation
+numRaysPerPoint = 800
+rngSeed         = 15123512
+
+outputFile = surface

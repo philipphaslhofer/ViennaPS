@@ -17,7 +17,7 @@ using namespace viennacore;
 namespace impl {
 
 // Surface model: same adsorption + thermal desorption as
-// SingleParticlePlasmaALD, plus a new ion-driven desorption sink. The ion
+// SingleParticleALP, plus a new ion-driven desorption sink. The ion
 // flux Γ_ion(r) is produced by a directional ion particle and therefore has a
 // different depth dependence than the diffuse radical flux, so the new sink
 // does not cancel in the steady-state profile (see
@@ -134,7 +134,7 @@ public:
   }
 };
 
-// Radical particle: identical behavior to SingleParticlePlasmaALDParticle —
+// Radical particle: identical behavior to SingleParticleALPParticle —
 // adsorption on uncovered sites, recombination on covered sites, diffuse
 // reflection. Duplicated here so the ion-enhanced model is self-contained and
 // the original header is untouched.
@@ -289,7 +289,7 @@ public:
         {0, viennaray::gpu::CallableSlot::COLLISION,
          "__direct_callable__singleNeutralCollision"},
         {0, viennaray::gpu::CallableSlot::REFLECTION,
-         "__direct_callable__singleALDNeutralReflection"},
+         "__direct_callable__singleALPNeutralReflection"},
         {1, viennaray::gpu::CallableSlot::COLLISION,
          "__direct_callable__plasmaIonCollision"},
         {1, viennaray::gpu::CallableSlot::REFLECTION,

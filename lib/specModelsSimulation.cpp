@@ -7,7 +7,7 @@
 #include <models/psOxideRegrowth.hpp>
 #include <models/psSF6C4F8Etching.hpp>
 #include <models/psSF6O2Etching.hpp>
-#include <models/psSingleParticleALD.hpp>
+#include <models/psSingleParticleALP.hpp>
 #include <models/psSingleParticleProcess.hpp>
 #include <models/psTEOSDeposition.hpp>
 #include <models/psTEOSPECVD.hpp>
@@ -34,7 +34,7 @@ PRECOMPILE_SPECIALIZE(FaradayCageEtching)
 PRECOMPILE_SPECIALIZE(IonBeamEtching)
 
 // Atomic Layer Processing Models
-PRECOMPILE_SPECIALIZE(SingleParticleALD)
+PRECOMPILE_SPECIALIZE(SingleParticleALP)
 
 // Other Models
 PRECOMPILE_SPECIALIZE(OxideRegrowth)

@@ -9,6 +9,13 @@ drove it, but it could not be reused by another model, it had no notion of
 "was this configured or not", it ran the JMAK degradation branch
 unconditionally, and it contained a latent out-of-bounds read.
 
+> **Status note.** The two host models this document refers to,
+> `SingleParticlePlasmaALD` and `SingleParticleALD`, have since been merged
+> into a single `SingleParticleALP`
+> (`include/viennaps/models/psSingleParticleALP.hpp`). Sections below that
+> name the old classes describe the state before that merge and are left as
+> written; see Part 7 for what replaced them.
+
 The goals of the redesign:
 
 1. Any ALD/ALP model can accept an inhibitor coverage field through a setter.
@@ -275,7 +282,7 @@ Inhibitor: disabled
 
 ### Host-side integration
 
-`SingleParticlePlasmaALDSurfaceModel` keeps an `InhibitorField<NumericType>`
+`SingleParticleALPSurfaceModel` keeps an `InhibitorField<NumericType>`
 member. The gate becomes
 
 ```cpp
@@ -627,3 +634,70 @@ The cheap first step, whenever this is picked up, is generalising the two
 `psAdvectionHandler` functions to accept any `PointData` plus a translator.
 That is contained to one header and two call sites, and is enough on its own
 to let `InhibitorField` drop its KD-tree in favour of the shared path.
+
+
+---
+
+## Part 7 — Merge into a single atomic layer process model
+
+### What was merged
+
+`SingleParticlePlasmaALD` and `SingleParticleALD` were never two models. With
+`recombinationProbability = 0` the plasma particle's reflection law
+
+```cpp
+ads  = beta * max(1 - phi, 0);
+rec  = recomb * phi * (1 - ads);   // identically 0
+sEff = ads + rec;                  // == beta * max(1 - phi, 0)
+```
+
+reduces term for term to the thermal particle, and
+`MaterialValueMap::fromDefault(x)` makes the per-material surface model reduce
+to the scalar one. The duplication was carried for continuity only.
+
+Both are now `SingleParticleALP`, and the regime is *derived* rather than
+selected — the same "was it configured?" detection the inhibitor field already
+used for its mode:
+
+| Configuration | Regime |
+|---|---|
+| `recombinationProbability` omitted or 0 | thermal |
+| `recombinationProbability` non-zero | plasma |
+
+The active regime is logged at construction by `impl::logALPRegime`, alongside
+the inhibitor's own mode line, and is recorded in the process metadata as
+`plasmaRegime`.
+
+### Why "process" and not "deposition"
+
+`gpc` is a **signed** surface displacement per cycle. It appears in exactly one
+place — `calculateVelocities` — and is absent from the coverage balance
+entirely. A negative value therefore produces a self-limiting *removal* driven
+by the same saturating coverage that drives self-limiting growth; nothing else
+in the model changes. The negative-velocity path through `ALPStrategy` is
+already exercised in production by `MultiParticleALP`
+(`psMultiParticleALP.hpp:198-199`), which returns negative displacements as its
+normal mode.
+
+The model, its file and its process name are therefore `...ALP`, and the
+wording throughout speaks of surface displacement rather than deposition.
+
+Two consequences follow for callers running a negative `gpc`:
+
+- **Mask protection becomes mandatory.** `DefaultVelocityField` ignores its
+  `material` argument, so selectivity has to come from the surface model.
+  Because `gpc` is a `MaterialValueMap`, `gpc.set(Material::Mask, 0)` expresses
+  it declaratively. The old scalar-`gpc` thermal model could not express this
+  at all.
+- **`numCycles` amplifies the per-pulse step.** One pulse displaces
+  `numCycles * gpc * theta`, which has to stay small against `gridDelta`.
+
+### GPU recombination gap
+
+`gpu/models/SingleParticleALP.cuh` implements only
+`Seff = sticking * max(1 - coverage, 0)`; there is no recombination term, and
+`IonEnhancedPlasmaALD` shares the same callable. The GPU path has therefore
+always ignored `recombinationProbability`. Merging makes that easier to hit, so
+`gpu::SingleParticleALP` now warns loudly at construction when a non-zero
+recombination probability is supplied. Implementing it properly needs a new
+launch parameter in the viennaray GPU path — recorded, not scheduled.

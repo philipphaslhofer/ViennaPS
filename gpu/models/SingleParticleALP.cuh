@@ -13,7 +13,7 @@ extern "C" __constant__ viennaray::gpu::LaunchParams launchParams;
 //
 
 __forceinline__ __device__ void
-singleALDNeutralReflection(const void *sbtData,
+singleALPNeutralReflection(const void *sbtData,
                            viennaray::gpu::PerRayData *prd) {
   const viennaray::gpu::HitSBTDataBase *baseData =
       reinterpret_cast<const viennaray::gpu::HitSBTDataBase *>(sbtData);

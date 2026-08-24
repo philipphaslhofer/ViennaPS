@@ -65,7 +65,7 @@
 #include <models/psSF6C4F8Etching.hpp>
 #include <models/psSF6O2Etching.hpp>
 #include <models/psSelectiveEpitaxy.hpp>
-#include <models/psSingleParticleALD.hpp>
+#include <models/psSingleParticleALP.hpp>
 #include <models/psSingleParticleProcess.hpp>
 #include <models/psTEOSDeposition.hpp>
 #include <models/psTEOSPECVD.hpp>
@@ -1147,14 +1147,29 @@ template <int D> void bindApi(py::module &module) {
       .def("setMaterialRate", &SelectiveEpitaxy<T, D>::setMaterialRate,
            py::arg("material"), py::arg("rate"));
 
-  // Single Particle ALD
-  py::class_<SingleParticleALD<T, D>, SmartPointer<SingleParticleALD<T, D>>>(
-      module, "SingleParticleALD", processModel)
-      .def(py::init(&SmartPointer<SingleParticleALD<T, D>>::template New<
-                    T, T, T, T, T, T, T>),
+  // Single Particle Atomic Layer Process
+  py::class_<SingleParticleALP<T, D>, SmartPointer<SingleParticleALP<T, D>>>(
+      module, "SingleParticleALP", processModel)
+      // Uniform-value overload. gpc is signed: positive grows the surface,
+      // negative removes material, zero pins it. Omitting
+      // recombinationProbability selects the thermal regime.
+      .def(py::init(&SmartPointer<SingleParticleALP<T, D>>::template New<
+                    T, T, T, T, T, T, T, T>),
            py::arg("stickingProbability"), py::arg("gpc"),
            py::arg("coverageTimeStep"), py::arg("evFlux"), py::arg("inFlux"),
-           py::arg("s0"), py::arg("gasMFP"));
+           py::arg("s0"), py::arg("gasMFP"),
+           py::arg("recombinationProbability") = 0.)
+      // Per-material overload.
+      .def(py::init(&SmartPointer<SingleParticleALP<T, D>>::template New<
+                    MaterialValueMap<T>, MaterialValueMap<T>, T, T, T,
+                    MaterialValueMap<T>, T, T>),
+           py::arg("stickingProbability"), py::arg("gpc"),
+           py::arg("coverageTimeStep"), py::arg("evFlux"), py::arg("inFlux"),
+           py::arg("s0"), py::arg("gasMFP"),
+           py::arg("recombinationProbability") = 0.)
+      .def("getInhibitorField",
+           py::overload_cast<>(&SingleParticleALP<T, D>::getInhibitorField),
+           py::return_value_policy::reference_internal);
 
   // ***************************************************************************
   //                               GEOMETRIES

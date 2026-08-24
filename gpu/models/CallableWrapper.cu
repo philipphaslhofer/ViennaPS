@@ -5,7 +5,7 @@
 #include "MultiParticle.cuh"
 #include "PlasmaEtching.cuh"
 #include "SingleParticle.cuh"
-#include "SingleParticleALD.cuh"
+#include "SingleParticleALP.cuh"
 #include "TEOSPECVD.cuh"
 #include "MultiParticleALP.cuh"
 
@@ -41,9 +41,9 @@ __direct_callable__singleNeutralReflection(const void *sbtData,
 }
 
 extern "C" __device__ void
-__direct_callable__singleALDNeutralReflection(const void *sbtData,
+__direct_callable__singleALPNeutralReflection(const void *sbtData,
                                               viennaray::gpu::PerRayData *prd) {
-  singleALDNeutralReflection(sbtData, prd);
+  singleALPNeutralReflection(sbtData, prd);
 }
 
 //

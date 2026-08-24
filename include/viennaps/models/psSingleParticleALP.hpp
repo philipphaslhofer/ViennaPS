@@ -1,9 +1,11 @@
 #pragma once
 
-#include "../process/psProcessModel.hpp"
-#include "../process/psInhibitorField.hpp"
 #include "../materials/psMaterialMap.hpp"
 #include "../materials/psMaterialValueMap.hpp"
+#include "../process/psInhibitorField.hpp"
+#include "../process/psProcessModel.hpp"
+
+#include <optional>
 
 namespace viennaps {
 
@@ -11,8 +13,16 @@ using namespace viennacore;
 
 namespace impl {
 
+/// Surface model for a single-precursor atomic layer process.
+///
+/// One neutral precursor adsorbs onto a finite inventory of surface sites and
+/// desorbs thermally; the saturated coverage at the end of a pulse sets the
+/// surface displacement for that cycle. Whether that displacement adds or
+/// removes material is decided purely by the sign of `gpc` - the coverage
+/// balance below is identical either way - which is why this is an atomic
+/// layer *process* model rather than a deposition or an etch model.
 template <typename NumericType>
-class SingleParticlePlasmaALDSurfaceModel : public SurfaceModel<NumericType> {
+class SingleParticleALPSurfaceModel : public SurfaceModel<NumericType> {
   using SurfaceModel<NumericType>::coverages;
   using SurfaceModel<NumericType>::surfaceData;
 
@@ -28,12 +38,12 @@ class SingleParticlePlasmaALDSurfaceModel : public SurfaceModel<NumericType> {
   InhibitorField<NumericType> inhibitor_;
 
 public:
-  SingleParticlePlasmaALDSurfaceModel(NumericType dt,
-                                      MaterialValueMap<NumericType> gpc,
-                                      NumericType ev, NumericType flux,
-                                      MaterialValueMap<NumericType> sticking,
-                                      NumericType recombination,
-                                      MaterialValueMap<NumericType> s0)
+  SingleParticleALPSurfaceModel(NumericType dt,
+                                MaterialValueMap<NumericType> gpc,
+                                NumericType ev, NumericType flux,
+                                MaterialValueMap<NumericType> sticking,
+                                NumericType recombination,
+                                MaterialValueMap<NumericType> s0)
       : dt_(dt), gpc_(std::move(gpc)), s0_(std::move(s0)), ev_(ev), flux_(flux),
         sticking_(std::move(sticking)), recombination_(recombination) {}
 
@@ -82,31 +92,36 @@ public:
 
   SmartPointer<std::vector<NumericType>>
   calculateVelocities(SmartPointer<viennals::PointData<NumericType>> rates,
-                        const std::vector<Vec3D<NumericType>> &coordinates,
-                        const std::vector<NumericType> &materialIds) override {
+                      const std::vector<Vec3D<NumericType>> &coordinates,
+                      const std::vector<NumericType> &materialIds) override {
 
     const auto numPoints = rates->getScalarData(0)->size();
-    std::vector<NumericType> depoRate(numPoints, 0.);
+    std::vector<NumericType> displacement(numPoints, 0.);
 
     auto coverage = coverages->getScalarData("Coverage");
     assert(coverage && coverage->size() == numPoints);
 
+    // Signed surface displacement per cycle. gpc > 0 grows the surface
+    // outwards, gpc < 0 moves it inwards; the saturating coverage that scales
+    // it is the same in both cases, so a negative gpc gives a self-limiting
+    // removal rather than a self-limiting growth. Materials left at gpc = 0
+    // (a mask, typically) do not move at all - which is the only way to
+    // protect them, since the default velocity field is material-blind.
     for (size_t i = 0; i < numPoints; ++i) {
-      depoRate[i] = gpc_.get(MaterialMap::mapToMaterial(materialIds[i])) *
-                    coverage->at(i);
+      displacement[i] = gpc_.get(MaterialMap::mapToMaterial(materialIds[i])) *
+                        coverage->at(i);
     }
 
-    return SmartPointer<std::vector<NumericType>>::New(std::move(depoRate));
+    return SmartPointer<std::vector<NumericType>>::New(std::move(displacement));
   }
 
   void updateCoverages(SmartPointer<viennals::PointData<NumericType>> rates,
-                   const std::vector<NumericType> &materialIds) override {
+                       const std::vector<NumericType> &materialIds) override {
     // update coverages based on fluxes
     const auto numPoints = materialIds.size();
     const auto particleFlux = rates->getScalarData("ParticleFlux");
     auto coverage = coverages->getScalarData("Coverage");
     auto adsorption = surfaceData->getScalarData("Adsorption");
-    // auto recombination = surfaceData->getScalarData("Recombination");
     auto evaporation = surfaceData->getScalarData("Evaporation");
 
     assert(rates->getScalarData("ParticleFlux")->size() == numPoints &&
@@ -122,7 +137,7 @@ public:
       const auto mat = MaterialMap::mapToMaterial(materialIds[i]);
       // Site balance on the adsorbed precursor. θ is the adsorbed density n
       // expressed as a fraction of the TOTAL surface site density s0, so
-      // n = θ·s0 and the deposition rate below stays gpc·θ.
+      // n = θ·s0 and the surface displacement above stays gpc·θ.
       //
       //   s0·dθ/dt = β·Γ·(free available sites)/s0 − k_ev·θ
       //
@@ -155,7 +170,7 @@ public:
       coverage->at(i) += (ads - evap) * dt_ / s0_.get(mat);
 
       if (coverage->at(i) < NumericType(0.0)) {
-        VIENNACORE_LOG_INFO("PlasmaALD: Coverage underflow at point " +
+        VIENNACORE_LOG_INFO("SingleParticleALP: Coverage underflow at point " +
                             std::to_string(i) +
                             " (value: " + std::to_string(coverage->at(i)) +
                             "), clamping to 0.");
@@ -169,20 +184,24 @@ public:
   }
 };
 
+/// Neutral precursor particle. The reflection law carries a recombination
+/// channel that vanishes identically at recombinationProbability = 0, which is
+/// what makes a single particle class cover both the thermal and the plasma
+/// regime.
 template <typename NumericType, int D>
-class SingleParticlePlasmaALDParticle
-    : public viennaray::Particle<
-          SingleParticlePlasmaALDParticle<NumericType, D>, NumericType> {
+class SingleParticleALPParticle
+    : public viennaray::Particle<SingleParticleALPParticle<NumericType, D>,
+                                 NumericType> {
   const NumericType stickingProbability_;
   const NumericType recombinationProbability_;
   const NumericType lambda_;
 
 public:
-  SingleParticlePlasmaALDParticle(const NumericType sticking,
-                                  const NumericType recombination,
-                                  const NumericType gasMFP)
-      : stickingProbability_(sticking), recombinationProbability_(recombination),
-        lambda_(gasMFP) {}
+  SingleParticleALPParticle(const NumericType sticking,
+                            const NumericType recombination,
+                            const NumericType gasMFP)
+      : stickingProbability_(sticking),
+        recombinationProbability_(recombination), lambda_(gasMFP) {}
 
   void surfaceCollision(NumericType rayWeight, const Vec3D<NumericType> &rayDir,
                         const Vec3D<NumericType> &geomNormal,
@@ -206,7 +225,8 @@ public:
     // Adsorption probability on uncovered sites
     NumericType ads =
         stickingProbability_ * std::max(NumericType(1.) - phi, NumericType(0.));
-    // Recombination on sites where adsorption does not occur
+    // Recombination on sites where adsorption does not occur. Exactly zero in
+    // the thermal regime, so no branch is needed here.
     NumericType rec = recombinationProbability_ * phi * (1 - ads);
 
     // Total sticking coefficient (adsorption + recombination)
@@ -222,33 +242,68 @@ public:
   }
   NumericType getMeanFreePath() const override final { return lambda_; }
 };
+
+/// Shared by the CPU and GPU wrappers: the regime is decided by whether a
+/// recombination probability was supplied, in the same "was it set?" spirit as
+/// the inhibitor field's mode detection.
+template <typename NumericType>
+inline void logALPRegime(NumericType recombinationProbability) {
+  if (recombinationProbability != NumericType(0)) {
+    VIENNACORE_LOG_INFO(
+        "SingleParticleALP: plasma regime (recombination probability = " +
+        std::to_string(recombinationProbability) + ").");
+  } else {
+    VIENNACORE_LOG_INFO("SingleParticleALP: thermal regime (no recombination "
+                        "probability set).");
+  }
+}
 } // namespace impl
 
 #ifdef VIENNACORE_COMPILE_GPU
 namespace gpu {
 template <typename NumericType, int D>
-class SingleParticlePlasmaALD : public ProcessModelGPU<NumericType, D> {
+class SingleParticleALP : public ProcessModelGPU<NumericType, D> {
 public:
-  // rayStickingProbability is the scalar adsorption coefficient used by the
-  // ray tracer (independent of the per-material surface adsorption stored in
-  // the surface model).
-  SingleParticlePlasmaALD(MaterialValueMap<NumericType> sticking,
-                          NumericType recombinationProbability,
-                          MaterialValueMap<NumericType> gpc,
-                          NumericType coverageTimeStep, NumericType evFlux,
-                          NumericType inFlux,
-                          MaterialValueMap<NumericType> s0, NumericType gasMFP,
-                          NumericType rayStickingProbability) {
+  /// `sticking`, `gpc` and `s0` may vary per material. `gpc` is signed: a
+  /// positive value grows the surface, a negative one removes material, and
+  /// zero pins it (use that to protect a mask).
+  ///
+  /// Leaving `recombinationProbability` at its default selects the thermal
+  /// regime; supplying a non-zero value selects the plasma regime.
+  ///
+  /// `rayStickingProbability` overrides the scalar adsorption coefficient used
+  /// by the ray tracer; it defaults to sticking.getDefault().
+  SingleParticleALP(
+      MaterialValueMap<NumericType> sticking, MaterialValueMap<NumericType> gpc,
+      NumericType coverageTimeStep, NumericType evFlux, NumericType inFlux,
+      MaterialValueMap<NumericType> s0, NumericType gasMFP,
+      NumericType recombinationProbability = 0,
+      std::optional<NumericType> rayStickingProbability = std::nullopt) {
     if (gasMFP > 0) {
       VIENNACORE_LOG_WARNING(
-          "Mean free path > 0 specified for GPU SingleParticlePlasmaALD model. "
+          "Mean free path > 0 specified for GPU SingleParticleALP model. "
           "Currently only ballistic transport is supported.");
       gasMFP = -1;
     }
 
+    impl::logALPRegime(recombinationProbability);
+    if (recombinationProbability != NumericType(0)) {
+      // The GPU reflection callable implements only
+      // Seff = sticking * max(1 - coverage, 0); there is no recombination
+      // term in it. Warn rather than silently diverge from the CPU model.
+      VIENNACORE_LOG_WARNING(
+          "SingleParticleALP: recombination is not implemented in the GPU "
+          "reflection callable; this run will behave as if "
+          "recombinationProbability = 0. Use the CPU flux engine for the "
+          "plasma regime.");
+    }
+
+    const NumericType rayStick =
+        rayStickingProbability.value_or(sticking.getDefault());
+
     // particles
-    viennaray::gpu::Particle<NumericType> particle{
-        .name = "SingleParticle", .sticking = rayStickingProbability};
+    viennaray::gpu::Particle<NumericType> particle{.name = "SingleParticle",
+                                                   .sticking = rayStick};
     particle.dataLabels.push_back("ParticleFlux");
 
     std::unordered_map<std::string, unsigned> pMap = {{"SingleParticle", 0}};
@@ -256,12 +311,12 @@ public:
         {0, viennaray::gpu::CallableSlot::COLLISION,
          "__direct_callable__singleNeutralCollision"},
         {0, viennaray::gpu::CallableSlot::REFLECTION,
-         "__direct_callable__singleALDNeutralReflection"}};
+         "__direct_callable__singleALPNeutralReflection"}};
     this->setParticleCallableMap(pMap, cMap);
 
     // surface model
     auto surfModel =
-        SmartPointer<::viennaps::impl::SingleParticlePlasmaALDSurfaceModel<
+        SmartPointer<::viennaps::impl::SingleParticleALPSurfaceModel<
             NumericType>>::New(coverageTimeStep, gpc, evFlux, inFlux, sticking,
                                recombinationProbability, s0);
 
@@ -271,14 +326,16 @@ public:
     this->setSurfaceModel(surfModel);
     this->setVelocityField(velField);
     this->insertNextParticleType(particle);
-    this->setProcessName("SingleParticlePlasmaALD");
+    this->setProcessName("SingleParticleALP");
     this->isALP = true;
     this->hasGPU = true;
 
     this->processMetaData["stickingProbability"] =
-        std::vector<double>{rayStickingProbability};
+        std::vector<double>{rayStick};
     this->processMetaData["recombinationProbability"] =
         std::vector<double>{recombinationProbability};
+    this->processMetaData["plasmaRegime"] = std::vector<double>{
+        recombinationProbability != NumericType(0) ? 1.0 : 0.0};
     this->processMetaData["coverageTimeStep"] =
         std::vector<double>{coverageTimeStep};
     this->processMetaData["evaporationFlux"] = std::vector<double>{evFlux};
@@ -302,6 +359,17 @@ public:
     surfModel_ = surfModel;
   }
 
+  /// Convenience overload for values that are uniform across all materials.
+  SingleParticleALP(NumericType sticking, NumericType gpc,
+                    NumericType coverageTimeStep, NumericType evFlux,
+                    NumericType inFlux, NumericType s0, NumericType gasMFP,
+                    NumericType recombinationProbability = 0)
+      : SingleParticleALP(MaterialValueMap<NumericType>::fromDefault(sticking),
+                          MaterialValueMap<NumericType>::fromDefault(gpc),
+                          coverageTimeStep, evFlux, inFlux,
+                          MaterialValueMap<NumericType>::fromDefault(s0),
+                          gasMFP, recombinationProbability) {}
+
   /// Inhibitor coverage and its optional JMAK degradation. Leaving the
   /// degradation parameters untouched keeps the field static.
   InhibitorField<NumericType> &getInhibitorField() {
@@ -320,39 +388,59 @@ public:
   }
 
 private:
-  SmartPointer<::viennaps::impl::SingleParticlePlasmaALDSurfaceModel<
-      NumericType>>
+  SmartPointer<::viennaps::impl::SingleParticleALPSurfaceModel<NumericType>>
       surfModel_;
 };
 } // namespace gpu
 #endif
 
+/// Single-precursor atomic layer process.
+///
+/// A saturating pulse of one neutral precursor sets a coverage, and the
+/// coverage scales a per-cycle surface displacement `gpc`. The sign of `gpc`
+/// decides whether the surface grows or recedes; nothing else in the model
+/// changes, so this single model covers atomic layer deposition and
+/// coverage-limited atomic layer removal alike.
+///
+/// Thermal and plasma regimes are likewise one model: the recombination
+/// channel in the reflection law vanishes identically at
+/// recombinationProbability = 0, so omitting that argument *is* the thermal
+/// selection. The active regime is logged at construction.
 template <typename NumericType, int D>
-class SingleParticlePlasmaALD : public ProcessModelCPU<NumericType, D> {
+class SingleParticleALP : public ProcessModelCPU<NumericType, D> {
 public:
-  // rayStickingProbability is the scalar adsorption coefficient used by the
-  // ray tracer (independent of the per-material surface adsorption stored in
-  // the surface model).
-  SingleParticlePlasmaALD(MaterialValueMap<NumericType> sticking,
-                          NumericType recombinationProbability,
-                          MaterialValueMap<NumericType> gpc,
-                          NumericType coverageTimeStep, NumericType evFlux,
-                          NumericType inFlux,
-                          MaterialValueMap<NumericType> s0, NumericType gasMFP,
-                          NumericType rayStickingProbability)
+  /// `sticking`, `gpc` and `s0` may vary per material. `gpc` is signed: a
+  /// positive value grows the surface, a negative one removes material, and
+  /// zero pins it (use that to protect a mask).
+  ///
+  /// Leaving `recombinationProbability` at its default selects the thermal
+  /// regime; supplying a non-zero value selects the plasma regime.
+  ///
+  /// `rayStickingProbability` overrides the scalar adsorption coefficient used
+  /// by the ray tracer (independent of the per-material surface adsorption
+  /// stored in the surface model); it defaults to sticking.getDefault().
+  SingleParticleALP(
+      MaterialValueMap<NumericType> sticking, MaterialValueMap<NumericType> gpc,
+      NumericType coverageTimeStep, NumericType evFlux, NumericType inFlux,
+      MaterialValueMap<NumericType> s0, NumericType gasMFP,
+      NumericType recombinationProbability = 0,
+      std::optional<NumericType> rayStickingProbability = std::nullopt)
       : sticking_(std::move(sticking)),
         recombinationProbability_(recombinationProbability),
         gpc_(std::move(gpc)), coverageTimeStep_(coverageTimeStep),
         evFlux_(evFlux), inFlux_(inFlux), s0_(std::move(s0)), gasMFP_(gasMFP),
-        rayStickingProbability_(rayStickingProbability) {
+        rayStickingProbability_(
+            rayStickingProbability.value_or(sticking_.getDefault())) {
+    impl::logALPRegime(recombinationProbability_);
+
     auto particle =
-        std::make_unique<impl::SingleParticlePlasmaALDParticle<NumericType, D>>(
+        std::make_unique<impl::SingleParticleALPParticle<NumericType, D>>(
             rayStickingProbability_, recombinationProbability_, gasMFP_);
 
     auto surfModel =
-        SmartPointer<impl::SingleParticlePlasmaALDSurfaceModel<NumericType>>::
-            New(coverageTimeStep_, gpc_, evFlux_, inFlux_, sticking_,
-                recombinationProbability_, s0_);
+        SmartPointer<impl::SingleParticleALPSurfaceModel<NumericType>>::New(
+            coverageTimeStep_, gpc_, evFlux_, inFlux_, sticking_,
+            recombinationProbability_, s0_);
     surfModel_ = surfModel;
 
     auto velField = SmartPointer<DefaultVelocityField<NumericType, D>>::New();
@@ -360,7 +448,7 @@ public:
     this->setSurfaceModel(surfModel);
     this->setVelocityField(velField);
     this->insertNextParticleType(particle);
-    this->setProcessName("SingleParticlePlasmaALD");
+    this->setProcessName("SingleParticleALP");
     this->isALP = true;
     this->hasGPU = true;
 
@@ -368,6 +456,8 @@ public:
         std::vector<double>{rayStickingProbability_};
     this->processMetaData["recombinationProbability"] =
         std::vector<double>{recombinationProbability_};
+    this->processMetaData["plasmaRegime"] = std::vector<double>{
+        recombinationProbability_ != NumericType(0) ? 1.0 : 0.0};
     this->processMetaData["coverageTimeStep"] =
         std::vector<double>{coverageTimeStep_};
     this->processMetaData["evaporationFlux"] = std::vector<double>{evFlux_};
@@ -389,6 +479,17 @@ public:
     emitMap("materialSticking", sticking_);
   }
 
+  /// Convenience overload for values that are uniform across all materials.
+  SingleParticleALP(NumericType sticking, NumericType gpc,
+                    NumericType coverageTimeStep, NumericType evFlux,
+                    NumericType inFlux, NumericType s0, NumericType gasMFP,
+                    NumericType recombinationProbability = 0)
+      : SingleParticleALP(MaterialValueMap<NumericType>::fromDefault(sticking),
+                          MaterialValueMap<NumericType>::fromDefault(gpc),
+                          coverageTimeStep, evFlux, inFlux,
+                          MaterialValueMap<NumericType>::fromDefault(s0),
+                          gasMFP, recombinationProbability) {}
+
   /// Inhibitor coverage and its optional JMAK degradation. Leaving the
   /// degradation parameters untouched keeps the field static.
   InhibitorField<NumericType> &getInhibitorField() {
@@ -408,10 +509,9 @@ public:
 
 #ifdef VIENNACORE_COMPILE_GPU
   SmartPointer<ProcessModelBase<NumericType, D>> getGPUModel() override {
-    auto model =
-        SmartPointer<gpu::SingleParticlePlasmaALD<NumericType, D>>::New(
-            sticking_, recombinationProbability_, gpc_, coverageTimeStep_,
-            evFlux_, inFlux_, s0_, gasMFP_, rayStickingProbability_);
+    auto model = SmartPointer<gpu::SingleParticleALP<NumericType, D>>::New(
+        sticking_, gpc_, coverageTimeStep_, evFlux_, inFlux_, s0_, gasMFP_,
+        recombinationProbability_, rayStickingProbability_);
     // Copy the whole inhibitor field in one go - source values, KD-tree,
     // degradation parameters and cycle counter alike.
     model->getInhibitorField() = surfModel_->getInhibitorField();
@@ -431,10 +531,9 @@ private:
   NumericType gasMFP_;
   NumericType rayStickingProbability_;
 
-  SmartPointer<impl::SingleParticlePlasmaALDSurfaceModel<NumericType>>
-      surfModel_;
+  SmartPointer<impl::SingleParticleALPSurfaceModel<NumericType>> surfModel_;
 };
 
-PS_PRECOMPILE_PRECISION_DIMENSION(SingleParticlePlasmaALD)
+PS_PRECOMPILE_PRECISION_DIMENSION(SingleParticleALP)
 
 } // namespace viennaps

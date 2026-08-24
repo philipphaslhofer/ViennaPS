@@ -34,7 +34,7 @@
 #include <models/psSF6C4F8Etching.hpp>
 #include <models/psSF6O2Etching.hpp>
 #include <models/psSelectiveEpitaxy.hpp>
-#include <models/psSingleParticleALD.hpp>
+#include <models/psSingleParticleALP.hpp>
 #include <models/psSingleParticleProcess.hpp>
 #include <models/psTEOSDeposition.hpp>
 #include <models/psTEOSPECVD.hpp>
