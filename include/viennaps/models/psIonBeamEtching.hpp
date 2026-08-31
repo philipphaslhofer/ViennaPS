@@ -296,7 +296,7 @@ public:
     this->setParticleCallableMap(pMap, cMap);
 
     // Parameters to upload to device
-    impl::IonParams deviceParams;
+    pipeline::IonParams deviceParams;
     deviceParams.thetaRMin =
         static_cast<float>(constants::degToRad(params_.thetaRMin));
     deviceParams.thetaRMax =
@@ -328,7 +328,7 @@ public:
     deviceParams.rotating = params_.rotatingWafer;
 
     // upload process params
-    this->processData.alloc(sizeof(impl::IonParams));
+    this->processData.alloc(sizeof(pipeline::IonParams));
     this->processData.upload(&deviceParams, 1);
 
     // surface model

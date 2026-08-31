@@ -419,7 +419,7 @@ public:
     setDirection(particle);
     particle.cosineExponent = sourcePower;
 
-    impl::IonParams params;
+    pipeline::IonParams params;
     params.thetaRMin = constants::degToRad(thetaRMin);
     params.thetaRMax = constants::degToRad(thetaRMax);
     params.minAngle = constants::degToRad(minAngle);

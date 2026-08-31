@@ -3,7 +3,12 @@
 #ifdef VIENNACORE_COMPILE_GPU
 #include <vcRNG.hpp>
 
-namespace viennaps::gpu::impl {
+// NOTE: this namespace is deliberately not called `impl`. It is nested inside
+// `viennaps::gpu`, so naming it `impl` would shadow `viennaps::impl` for every
+// GPU model: a bare `impl::X` written inside `namespace gpu` would bind here
+// and never fall back to `viennaps::impl`, succeeding or failing purely on
+// include order. Keep this name distinct from `impl`.
+namespace viennaps::gpu::pipeline {
 struct IonParams {
   // Angle
   float tiltAngle = 0.f; // in rad
@@ -118,5 +123,5 @@ initNormalDistEnergy(viennaray::gpu::PerRayData *prd, const float mean,
 }
 #endif
 
-} // namespace viennaps::gpu::impl
+} // namespace viennaps::gpu::pipeline
 #endif

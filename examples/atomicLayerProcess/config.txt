@@ -4,7 +4,7 @@
 # All length units in micrometers, time in seconds.
 
 # ---------------------------------------------------------------- Geometry
-gridDelta   = 0.005   # um - 20 cells across the 100 nm opening
+gridDelta   = 0.01   # um - 20 cells across the 100 nm opening
 xExtent     = 0.4     # um
 
 ## Trench: 100 nm opening, 2.5 um deep -> aspect ratio 25
@@ -18,16 +18,16 @@ maskTaperAngle   = 0.    # degrees
 # Total cycles = numPulses * numCycles. The inhibitor's cycle counter
 # advances once per PULSE (by numCycles), so numPulses is what sets how
 # finely the JMAK decay is sampled across the run.
-numPulses         = 30
-numCycles         = 20
-pulseTime         = 0.5    # s
+numPulses         = 100
+numCycles         = 5
+pulseTime         = 2.0    # s
 purgeTime         = 0.0    # s
-coverageTimeStep  = 0.02   # s - 25 flux evaluations per pulse
+coverageTimeStep  = 0.05   # s - 25 flux evaluations per pulse
 
 # Signed surface displacement per cycle. Positive grows the surface,
 # negative removes material; the coverage balance is identical either way.
 # The mask is pinned separately in the example source.
-growthPerCycle = 0.000112  # um/cycle
+growthPerCycle = 0.0005  # um/cycle
 
 # -------------------------------------------------------- Reactor and gas
 pressure          = 0.1    # torr
@@ -35,8 +35,8 @@ temperature       = 220    # degrees C
 molecularDiameter = 2.75   # angstroms
 
 # ------------------------------------------------------------- Atomistics
-inFlux              = 2e6   # 1e19 um^-2 s^-1
-stickingProbability = 1e-3  # low, for deep penetration in an AR 25 feature
+inFlux              = 5e3   # 1e19 um^-2 s^-1
+stickingProbability = 1e-2  # low, for deep penetration in an AR 25 feature
 evFlux              = 0
 s0                  = 3.36
 
@@ -61,7 +61,7 @@ jmakN0 = 100   # nucleation-delay plateau, in cycles
 jmakM  = 2     # Avrami exponent (2 = 2D islands)
 
 # ------------------------------------------------------------- Simulation
-numRaysPerPoint = 800
+numRaysPerPoint = 1000
 rngSeed         = 15123512
 
 outputFile = surface

@@ -152,8 +152,8 @@ plasmaIonReflection(const void *sbtData, viennaray::gpu::PerRayData *prd) {
     return;
   }
 
-  viennaps::gpu::impl::updateEnergy(prd, params->Ions.inflectAngle,
-                                    params->Ions.n_l, angle);
+  viennaps::gpu::pipeline::updateEnergy(prd, params->Ions.inflectAngle,
+                                        params->Ions.n_l, angle);
 
   float minEnergy = min(params->Substrate.Eth_ie, params->Substrate.Eth_sp);
   if (prd->energy > minEnergy) {
@@ -169,6 +169,6 @@ __forceinline__ __device__ void plasmaIonInit(viennaray::gpu::PerRayData *prd) {
   viennaps::PlasmaEtchingParametersGPU *params =
       reinterpret_cast<viennaps::PlasmaEtchingParametersGPU *>(
           launchParams.customData);
-  viennaps::gpu::impl::initNormalDistEnergy(prd, params->Ions.meanEnergy,
-                                            params->Ions.sigmaEnergy);
+  viennaps::gpu::pipeline::initNormalDistEnergy(prd, params->Ions.meanEnergy,
+                                                params->Ions.sigmaEnergy);
 }
