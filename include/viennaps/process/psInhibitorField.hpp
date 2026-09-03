@@ -84,7 +84,9 @@ template <typename NumericType> struct InhibitorDegradationParameters {
   /// Avrami exponent.
   NumericType m = 2;
 
-  /// True once the user has supplied any non-zero rate constant.
+  /// True once the user has touched the rate constant at all: any per-material
+  /// entry, or a non-zero default. An explicitly set per-material zero counts
+  /// too and selects DEGRADING mode - its decay factor is then just exp(0) = 1.
   [[nodiscard]] bool isConfigured() const {
     return !K.empty() || K.getDefault() != NumericType(0);
   }
@@ -106,17 +108,25 @@ template <typename NumericType> struct InhibitorDegradationParameters {
 /// Model-agnostic inhibitor coverage field.
 ///
 /// Holds a surface-attached coverage in [0, 1] together with optional JMAK
-/// degradation, and exposes it to a surface model as a multiplicative gate on
-/// the adsorption source term:
+/// degradation, and exposes it to a surface model through the site inventory
+/// of the adsorption balance:
 ///
-///   dtheta/dt = s0 * beta * Gamma * (1 - theta) * gate - k_ev * theta
+///   s0 * dtheta/dt = beta * Gamma * freeSiteFraction(i, theta) - k_ev * theta
+///   theta <= coverageCeiling(i)
+///
+/// Under the default SITE_EXCLUSION those are (1 - theta_inh) - theta and
+/// 1 - theta_inh; under STERIC they are (1 - theta) * (1 - theta_inh) and 1.
+/// See freeSiteFraction() for why the inhibitor enters the site inventory -
+/// these two terms - and nowhere else in the balance.
 ///
 /// The field is stored with its own coordinates and resampled onto the current
 /// surface mesh on every pulse, so it survives the re-meshing that the ALP
 /// strategy performs between pulses. A host surface model owns one of these
-/// and forwards four calls to it: advanceCycle(), seed(), refresh() and
-/// gate(). When no field is set, every one of those is a no-op and gate()
-/// returns 1, so an inhibitor-aware model costs nothing when unused.
+/// and forwards five calls to it: advanceCycle(), seed() and refresh() once
+/// per pulse, freeSiteFraction() and coverageCeiling() per surface point. When
+/// no field is set the first three are no-ops, freeSiteFraction() reduces to
+/// the plain Langmuir (1 - theta) and coverageCeiling() returns 1, so an
+/// inhibitor-aware model needs no branch and costs nothing when unused.
 ///
 /// Lifetime: installing a coverage with setField() starts a new film at age 0.
 /// Re-running a process on an already-advected surface physically means
@@ -173,7 +183,8 @@ public:
     resetCycles();
   }
 
-  /// Drop the field. The mechanism becomes inert; gate() returns 1.
+  /// Drop the field. The mechanism becomes inert: freeSiteFraction() reduces
+  /// to (1 - theta) and coverageCeiling() returns 1.
   void clearField() {
     values_.clear();
     tree_ = nullptr;

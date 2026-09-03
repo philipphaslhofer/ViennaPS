@@ -206,14 +206,14 @@ private:
         }
 
         // print intermediate output
-        if (Logger::hasIntermediate()) {
-          outputIntermediateResults(context, fluxes, pulseIteration);
-        }
+        // if (Logger::hasIntermediate()) {
+        //   outputIntermediateResults(context, fluxes, pulseIteration);
+        // }
 
         time += dt;
         pulseIteration++;
 
-        if (Logger::hasIntermediate()) {
+        if (Logger::hasTiming()) {
           std::stringstream stream;
           stream << std::fixed << std::setprecision(4) << "Pulse time: " << time
                  << " / " << pulseTime << " " << units::Time::toShortString();

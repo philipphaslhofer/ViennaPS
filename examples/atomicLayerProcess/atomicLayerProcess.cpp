@@ -144,27 +144,28 @@ int main(int argc, char **argv) {
   ps::ToDiskMesh<NumericType, D>(domain, diskMesh).apply();
   const auto &nodes = diskMesh->getNodes();
 
-  // auto &inhibitor = model->getInhibitorField();
-  // inhibitor.setField(nodes, buildInhibitorLinearRamp<NumericType, D>(
-  //                               nodes, params.get("inhibitorTopPadding")));
+  auto &inhibitor = model->getInhibitorField();
+  inhibitor.setField(nodes, buildInhibitorLinearRamp<NumericType, D>(
+                                nodes, params.get("inhibitorTopPadding")));
 
-  // // Touching the degradation parameters is what promotes the field from
-  // // STATIC to DEGRADING - there is no mode to set. Leave jmakK at 0 in the
-  // // config and the mechanism skips degradation on its own. Either way the
-  // // active mode is logged on the first pulse.
-  // auto &degradation = inhibitor.degradation();
-  // degradation.K = ValueMap::fromDefault(params.get("jmakK"));
-  // degradation.n0 = params.get("jmakN0");
-  // degradation.m = params.get("jmakM");
+  // Touching the degradation parameters is what promotes the field from
+  // STATIC to DEGRADING - there is no mode to set. Leave jmakK at 0 in the
+  // config and the mechanism skips degradation on its own. Either way the
+  // active mode is logged on the first pulse.
+  auto &degradation = inhibitor.degradation();
+  degradation.K = ValueMap::fromDefault(params.get("jmakK"));
+  degradation.n0 = params.get("jmakN0");
+  degradation.m = params.get("jmakM");
 
-  // logger
-  //     .addInfo("Seeded depth-graded inhibitor on " +
-  //              std::to_string(nodes.size()) + " surface points.")
-  //     .print();
+  logger
+      .addInfo("Seeded depth-graded inhibitor on " +
+               std::to_string(nodes.size()) + " surface points.")
+      .print();
 
   // ------------------------------------------------------------- Process run
   ps::RayTracingParameters rayParams;
   rayParams.raysPerPoint = params.get<unsigned>("numRaysPerPoint");
+  // rayParams.diskRadius = params.get("gridDelta") * 4.2;
   rayParams.smoothingNeighbors = 1;
   rayParams.useRandomSeeds = false;
   rayParams.rngSeed = params.get<unsigned>("rngSeed");
@@ -197,17 +198,17 @@ int main(int argc, char **argv) {
   process.setParameters(rayParams);
   process.setParameters(advParams);
   process.setParameters(alpParams);
-// #ifdef VIENNACORE_COMPILE_GPU
-//   process.setFluxEngineType(ps::FluxEngineType::GPU_DISK);
-// #else
+#ifdef VIENNACORE_COMPILE_GPU
+  process.setFluxEngineType(ps::FluxEngineType::GPU_TRIANGLE);
+#else
   process.setFluxEngineType(ps::FluxEngineType::CPU_DISK);
-// #endif
+#endif
   process.apply();
 
   // No cutoff: the surface is measured as-is, since planarizing at a fixed
   // height would cut away the very material being measured.
-  ps::MeasureProfile<NumericType, D>(domain).save(
-      modelName + "_" + params.get<std::string>("outputFile"));
+  // ps::MeasureProfile<NumericType, D>(domain).save(
+  //     modelName + "_" + params.get<std::string>("outputFile"));
 
   domain->saveVolumeMesh(modelName + "_final");
 
